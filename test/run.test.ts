@@ -81,7 +81,7 @@ describe("runOnce", () => {
     await runOnce({ offers: [offer(2)], ingest, seen: ended, now: () => NOW });
     const third = await runOnce({ offers: [offer(2)], ingest, seen: ended, now: () => NOW });
     expect(ingest).toHaveBeenCalledTimes(3);
-    expect(third.skipped).toEqual({ [offer(2).source]: { seen: 1 } });
+    expect(third.skipped).toEqual({ seen: 1 });
   });
 
   it("stops retrying a rejected offer once it is older than the window", async () => {
@@ -116,27 +116,45 @@ describe("runOnce", () => {
     expect(ingest).toHaveBeenCalledTimes(1);
     expect(summary).toMatchObject({
       read: 3,
-      skipped: { [offer(1).source]: { seen: 1, ended: 1 } },
+      skipped: { seen: 1, ended: 1 },
       published: 1,
     });
   });
 
-  it("counts skipped posts by source and reason", async () => {
+  it("counts every source on its own, also those with nothing skipped, and adds them up", async () => {
     const seen = seenFile();
     const old = new Date(NOW.getTime() - 121 * 60_000);
     seen.add(offer(1, { source: "a" }));
+    const answers: Record<string, IngestOutcome> = {
+      "3": { kind: "published", slug: "x" },
+      "4": { kind: "duplicate", slug: "y" },
+      "5": { kind: "rejected", reason: "bad_link" },
+    };
     const summary = await runOnce({
       offers: [
         offer(1, { source: "a" }),
         offer(2, { source: "a", publishedAt: old }),
-        offer(3, { source: "b", publishedAt: old }),
+        offer(3, { source: "a" }),
+        offer(4, { source: "b" }),
+        offer(5, { source: "b" }),
       ],
-      ingest: vi.fn(),
+      ingest: vi.fn(async (o: SourceOffer) => answers[o.sourceId]!),
       seen,
       now: () => NOW,
       maxAgeMs: 120 * 60_000,
     });
-    expect(summary.skipped).toEqual({ a: { seen: 1, too_old: 1 }, b: { too_old: 1 } });
+    const none = { duplicates: 0, rejected: {}, retry: 0 };
+    expect(summary.sources).toEqual({
+      a: { ...none, read: 3, skipped: { seen: 1, too_old: 1 }, published: 1 },
+      b: { ...none, read: 2, skipped: {}, published: 0, duplicates: 1, rejected: { bad_link: 1 } },
+    });
+    expect(summary).toMatchObject({
+      read: 5,
+      skipped: { seen: 1, too_old: 1 },
+      published: 1,
+      duplicates: 1,
+      rejected: { bad_link: 1 },
+    });
   });
 
   it("stops at the hourly cap and keeps the rest for the next run", async () => {

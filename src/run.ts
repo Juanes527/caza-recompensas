@@ -2,17 +2,37 @@ import type { IngestOutcome } from "./destination.ts";
 import type { SeenPosts } from "./state.ts";
 import type { SourceOffer } from "./types.ts";
 
-export type RunSummary = {
+/** What happened to the offers of one source, or of the whole run. */
+export type Counts = {
   read: number;
-  /** Offers left out before sending, by source and then by why (see SkipReason). */
-  skipped: Record<string, Partial<Record<SkipReason, number>>>;
+  /** Offers left out before sending, by why (see SkipReason). */
+  skipped: Partial<Record<SkipReason, number>>;
   published: number;
   duplicates: number;
+  /** By the destination's reason. */
   rejected: Record<string, number>;
   retry: number;
+};
+
+/** The run's totals, and the same counts for every source that listed at least one offer. */
+export type RunSummary = Counts & {
+  sources: Record<string, Counts>;
   /** Why the run stopped early, if it did. */
   stopped: "capped" | "fatal" | "budget" | null;
   detail: string | null;
+};
+
+const emptyCounts = (): Counts => ({
+  read: 0,
+  skipped: {},
+  published: 0,
+  duplicates: 0,
+  rejected: {},
+  retry: 0,
+});
+
+const bump = <K extends string>(record: Partial<Record<K, number>>, key: K) => {
+  record[key] = (record[key] ?? 0) + 1;
 };
 
 export type SkipReason = "seen" | "ended" | "too_old";
@@ -70,23 +90,17 @@ export async function runOnce(deps: RunDeps): Promise<RunSummary> {
     sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     log = () => {},
   } = deps;
-  const summary: RunSummary = {
-    read: offers.length,
-    skipped: {},
-    published: 0,
-    duplicates: 0,
-    rejected: {},
-    retry: 0,
-    stopped: null,
-    detail: null,
-  };
+  const summary: RunSummary = { ...emptyCounts(), sources: {}, stopped: null, detail: null };
+  // Every count goes to the run's totals and to the offer's source.
+  const countsOf = (offer: SourceOffer) => [summary, (summary.sources[offer.source] ??= emptyCounts())];
 
   const options = { seen, now: now(), maxAgeMs: deps.maxAgeMs };
   for (const offer of offers) {
     const reason = skipReason(offer, options);
-    if (reason === null) continue;
-    const bySource = (summary.skipped[offer.source] ??= {});
-    bySource[reason] = (bySource[reason] ?? 0) + 1;
+    for (const counts of countsOf(offer)) {
+      counts.read += 1;
+      if (reason !== null) bump(counts.skipped, reason);
+    }
   }
   const pending = selectOffers(offers, options);
 
@@ -110,7 +124,7 @@ export async function runOnce(deps: RunDeps): Promise<RunSummary> {
       break;
     }
     if (outcome.kind === "retry") {
-      summary.retry += 1;
+      for (const counts of countsOf(offer)) counts.retry += 1;
       summary.detail = outcome.detail;
     } else {
       // Only a verdict that cannot change is remembered. A rejection (no picture, a store that is
@@ -118,9 +132,11 @@ export async function runOnce(deps: RunDeps): Promise<RunSummary> {
       // store, so the offer is tried again on the next runs while it is still recent; the
       // destination rejects duplicates anyway. An ended deal never comes back.
       if (outcome.kind !== "rejected" || outcome.reason === "expired") seen.add(offer);
-      if (outcome.kind === "published") summary.published += 1;
-      else if (outcome.kind === "duplicate") summary.duplicates += 1;
-      else summary.rejected[outcome.reason] = (summary.rejected[outcome.reason] ?? 0) + 1;
+      for (const counts of countsOf(offer)) {
+        if (outcome.kind === "published") counts.published += 1;
+        else if (outcome.kind === "duplicate") counts.duplicates += 1;
+        else bump(counts.rejected, outcome.reason);
+      }
     }
     const wait = outcome.kind === "published" ? gapMs : politeMs;
     if (wait > 0 && index < pending.length - 1) await sleep(wait);
