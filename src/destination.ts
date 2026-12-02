@@ -20,13 +20,32 @@ export type IngestOutcome =
   /** The bot cannot work at all (bad secret, endpoint off): stop and report. */
   | { kind: "fatal"; detail: string };
 
-const TIMEOUT_MS = 60_000;
+/** The destination may be a small free instance (0.1 CPU): one offer can take tens of seconds. */
+const TIMEOUT_MS = 120_000;
+/** A free instance that slept wakes up in about a minute. */
+const WAKE_TIMEOUT_MS = 120_000;
 
 export function ingestConfigFromEnv(env: NodeJS.ProcessEnv = process.env): IngestConfig {
   const baseUrl = env.TARGET_URL;
   const secret = env.BOT_INGEST_SECRET;
   if (!baseUrl || !secret) throw new Error("TARGET_URL and BOT_INGEST_SECRET are required");
   return { baseUrl, secret };
+}
+
+/**
+ * Wakes the destination before the queue starts: a free instance sleeps after some idle minutes and
+ * its first request waits for it to start. Best effort: a failure here only means the first offer
+ * waits instead (or is retried next run), so it is reported and ignored.
+ */
+export async function wakeDestination(config: IngestConfig): Promise<boolean> {
+  try {
+    const response = await (config.fetch ?? fetch)(new URL("/health", config.baseUrl), {
+      signal: AbortSignal.timeout(WAKE_TIMEOUT_MS),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 export async function ingestOffer(

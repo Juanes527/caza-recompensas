@@ -1,4 +1,4 @@
-import { ingestConfigFromEnv, ingestOffer } from "./destination.ts";
+import { ingestConfigFromEnv, ingestOffer, wakeDestination } from "./destination.ts";
 import { resolveOrKeep } from "./links.ts";
 import { policyFromEnv, POLITE_MS, RUN_BUDGET_MS } from "./policy.ts";
 import { runOnce } from "./run.ts";
@@ -28,6 +28,11 @@ for (const source of SOURCES.filter((s) => !only || s.name === only)) {
     failed = true;
     console.error(`[${source.name}] FAILED: ${String(error)}`);
   }
+}
+
+// Woken while nothing waits on it; only needed when there is something to send.
+if (offers.length > 0 && !(await wakeDestination(config))) {
+  console.log("destination did not answer /health; the first offer may wait for it");
 }
 
 const summary = await runOnce({
