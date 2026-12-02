@@ -4,7 +4,8 @@ import type { SourceOffer } from "./types.ts";
 
 export type RunSummary = {
   read: number;
-  skipped: number;
+  /** Offers left out before sending, by source and then by why (see SkipReason). */
+  skipped: Record<string, Partial<Record<SkipReason, number>>>;
   published: number;
   duplicates: number;
   rejected: Record<string, number>;
@@ -14,16 +15,24 @@ export type RunSummary = {
   detail: string | null;
 };
 
-/** The posts worth sending now: unseen, not ended and recent, oldest first. */
-export function selectOffers(
-  offers: SourceOffer[],
-  options: { seen: SeenPosts; now: Date; maxAgeMs?: number },
-): SourceOffer[] {
+export type SkipReason = "seen" | "ended" | "too_old";
+type SelectOptions = { seen: SeenPosts; now: Date; maxAgeMs?: number };
+
+/** Why a post is not worth sending now, or null when it is. */
+export function skipReason(offer: SourceOffer, options: SelectOptions): SkipReason | null {
   const { seen, now, maxAgeMs } = options;
+  if (seen.has(offer)) return "seen";
+  if (offer.endAt !== null && offer.endAt.getTime() <= now.getTime()) return "ended";
+  if (maxAgeMs !== undefined && now.getTime() - offer.publishedAt.getTime() > maxAgeMs) {
+    return "too_old";
+  }
+  return null;
+}
+
+/** The posts worth sending now: unseen, not ended and recent, oldest first. */
+export function selectOffers(offers: SourceOffer[], options: SelectOptions): SourceOffer[] {
   return offers
-    .filter((o) => !seen.has(o))
-    .filter((o) => o.endAt === null || o.endAt.getTime() > now.getTime())
-    .filter((o) => maxAgeMs === undefined || now.getTime() - o.publishedAt.getTime() <= maxAgeMs)
+    .filter((o) => skipReason(o, options) === null)
     .sort((a, b) => a.publishedAt.getTime() - b.publishedAt.getTime());
 }
 
@@ -63,7 +72,7 @@ export async function runOnce(deps: RunDeps): Promise<RunSummary> {
   } = deps;
   const summary: RunSummary = {
     read: offers.length,
-    skipped: 0,
+    skipped: {},
     published: 0,
     duplicates: 0,
     rejected: {},
@@ -72,8 +81,14 @@ export async function runOnce(deps: RunDeps): Promise<RunSummary> {
     detail: null,
   };
 
-  const pending = selectOffers(offers, { seen, now: now(), maxAgeMs: deps.maxAgeMs });
-  summary.skipped = offers.length - pending.length;
+  const options = { seen, now: now(), maxAgeMs: deps.maxAgeMs };
+  for (const offer of offers) {
+    const reason = skipReason(offer, options);
+    if (reason === null) continue;
+    const bySource = (summary.skipped[offer.source] ??= {});
+    bySource[reason] = (bySource[reason] ?? 0) + 1;
+  }
+  const pending = selectOffers(offers, options);
 
   for (const [index, offer] of pending.entries()) {
     if (deps.deadline !== undefined && now().getTime() >= deps.deadline) {

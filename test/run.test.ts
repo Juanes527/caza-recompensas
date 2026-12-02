@@ -81,7 +81,7 @@ describe("runOnce", () => {
     await runOnce({ offers: [offer(2)], ingest, seen: ended, now: () => NOW });
     const third = await runOnce({ offers: [offer(2)], ingest, seen: ended, now: () => NOW });
     expect(ingest).toHaveBeenCalledTimes(3);
-    expect(third.skipped).toBe(1);
+    expect(third.skipped).toEqual({ [offer(2).source]: { seen: 1 } });
   });
 
   it("stops retrying a rejected offer once it is older than the window", async () => {
@@ -114,7 +114,29 @@ describe("runOnce", () => {
       now: () => NOW,
     });
     expect(ingest).toHaveBeenCalledTimes(1);
-    expect(summary).toMatchObject({ read: 3, skipped: 2, published: 1 });
+    expect(summary).toMatchObject({
+      read: 3,
+      skipped: { [offer(1).source]: { seen: 1, ended: 1 } },
+      published: 1,
+    });
+  });
+
+  it("counts skipped posts by source and reason", async () => {
+    const seen = seenFile();
+    const old = new Date(NOW.getTime() - 121 * 60_000);
+    seen.add(offer(1, { source: "a" }));
+    const summary = await runOnce({
+      offers: [
+        offer(1, { source: "a" }),
+        offer(2, { source: "a", publishedAt: old }),
+        offer(3, { source: "b", publishedAt: old }),
+      ],
+      ingest: vi.fn(),
+      seen,
+      now: () => NOW,
+      maxAgeMs: 120 * 60_000,
+    });
+    expect(summary.skipped).toEqual({ a: { seen: 1, too_old: 1 }, b: { too_old: 1 } });
   });
 
   it("stops at the hourly cap and keeps the rest for the next run", async () => {
