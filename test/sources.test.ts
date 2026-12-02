@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import { copAmounts, relativeTime } from "../src/browser.ts";
 import { unwrapAmazonOnelink } from "../src/links.ts";
 import { descuentosTechId, toOffer } from "../src/sources/descuentostech.ts";
-import { parsePromocajita, type PromocajitaCard } from "../src/sources/promocajita.ts";
+import {
+  dealCoupon,
+  parsePromocajita,
+  type PromocajitaCard,
+} from "../src/sources/promocajita.ts";
 
 const NOW = new Date("2026-10-21T12:00:00Z");
 
@@ -165,5 +169,16 @@ describe("DescuentosTech", () => {
         NOW,
       )?.link,
     ).toBe("https://www.amazon.com/dp/B0H9Z71PJK?tag=destec2-20");
+  });
+});
+
+describe("dealCoupon", () => {
+  it("takes the code of the offer page's copy-coupon buttons", () => {
+    expect(dealCoupon([" BANCOLMARTES\n", "BANCOLMARTES"])).toBe("BANCOLMARTES");
+  });
+
+  it("gives nothing when the page has no coupon or the button holds no code", () => {
+    expect(dealCoupon([])).toBeNull();
+    expect(dealCoupon(["Copiar cupón con espacios"])).toBeNull();
   });
 });

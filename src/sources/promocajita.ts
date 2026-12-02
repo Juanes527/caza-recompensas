@@ -53,7 +53,7 @@ export function parsePromocajita(cards: PromocajitaCard[], now: Date): SourceOff
       price: price ?? null,
       normalPrice: price !== undefined && other !== undefined && other > price ? other : null,
       currency: "COP",
-      // The home card does not show the coupon; it is on the offer page (not read yet).
+      // The home card does not show the coupon: it is read from the offer page (readDealPage).
       coupon: null,
       category: card.category?.replace(/\s+/g, " ").trim() || null,
       freeShipping: hasLine(card.text, /^env[ií]o gratis$/i),
@@ -110,15 +110,25 @@ async function readCards(page: Page): Promise<PromocajitaCard[]> {
   }
 }
 
-/** Offer pages opened per run for their picture: the newest ones; the rest wait for the next run. */
-const MAX_IMAGE_PAGES = 15;
+/** Offer pages opened per run for their picture and coupon: the newest ones. */
+const MAX_DEAL_PAGES = 15;
 const OFFER_IMAGE = /\/images\/offers\//;
 
+const COUPON_CODE = /^[A-Za-z0-9][A-Za-z0-9_-]{1,39}$/;
+
+/** The code on the offer page's "Copiar cupón" buttons (one per layout, same text), if any. */
+export function dealCoupon(buttonTexts: string[]): string | null {
+  return buttonTexts.map((text) => text.trim()).find((text) => COUPON_CODE.test(text)) ?? null;
+}
+
+type DealPage = { image: string | null; coupon: string | null };
+
 /**
- * Most home cards show no picture (they load it lazily, and only a few ever do), but the offer's
- * own page sets `og:image` to the full-size picture (about 1200 px) once it has rendered.
+ * What the home card leaves out, read from the offer's own page once it has rendered: the
+ * full-size picture (`og:image`, about 1200 px; most home cards show none, they load it lazily)
+ * and the coupon, which only the offer page shows.
  */
-async function readDealImage(page: Page, href: string): Promise<string | null> {
+async function readDealPage(page: Page, href: string): Promise<DealPage> {
   try {
     await page.goto(new URL(href, PROMOCAJITA_HOME).toString(), { waitUntil: "domcontentloaded" });
     await page.waitForFunction(
@@ -129,12 +139,18 @@ async function readDealImage(page: Page, href: string): Promise<string | null> {
       undefined,
       { timeout: 10_000 },
     );
-    const image = await page.evaluate(
-      () => document.querySelector('meta[property="og:image"]')?.getAttribute("content") ?? null,
-    );
-    return image && OFFER_IMAGE.test(image) ? image : null;
+    const { image, couponTexts } = await page.evaluate(() => ({
+      image: document.querySelector('meta[property="og:image"]')?.getAttribute("content") ?? null,
+      couponTexts: [
+        ...document.querySelectorAll<HTMLButtonElement>('button[aria-label="Copiar cupón"]'),
+      ].map((button) => button.innerText),
+    }));
+    return {
+      image: image && OFFER_IMAGE.test(image) ? image : null,
+      coupon: dealCoupon(couponTexts),
+    };
   } catch {
-    return null;
+    return { image: null, coupon: null };
   }
 }
 
@@ -149,12 +165,14 @@ export const promocajita: Source = {
       const pending = offers
         .filter((o) => !isSeen(o.sourceId) && o.publishedAt >= since)
         .sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime())
-        .slice(0, MAX_IMAGE_PAGES);
+        .slice(0, MAX_DEAL_PAGES);
       for (const offer of pending) {
         const href = hrefOf.get(offer.sourceId);
-        const image = href ? await readDealImage(page, href) : null;
+        if (!href) continue;
+        const { image, coupon } = await readDealPage(page, href);
         // The card's thumbnail (300 px) is the fallback when the page gives no picture.
         if (image) offer.imageUrl = image;
+        offer.coupon = coupon;
       }
       return offers;
     }),
