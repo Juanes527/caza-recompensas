@@ -17,9 +17,20 @@ export type PromocajitaCard = {
   image: string | null;
   /** The card's category link text, e.g. "CUIDADO FACIAL". */
   category: string | null;
+  /** Texts of the card's "Copiar cupón" buttons; none when the offer has no coupon. */
+  coupons: string[];
 };
 
 const OBJECT_ID = /([0-9a-f]{24})$/;
+const COUPON_CODE = /^[A-Za-z0-9][A-Za-z0-9_-]{1,39}$/;
+
+/**
+ * The code on a set of "Copiar cupón" buttons (the home card's, or the offer page's: one per
+ * layout, the hidden one empty), if any.
+ */
+export function dealCoupon(buttonTexts: string[]): string | null {
+  return buttonTexts.map((text) => text.trim()).find((text) => COUPON_CODE.test(text)) ?? null;
+}
 
 /** The card lists its shipping facts as lines: "Envío gratis", "Elegible Envío gratis", "Requiere Casillero". */
 function hasLine(text: string, pattern: RegExp): boolean {
@@ -53,8 +64,7 @@ export function parsePromocajita(cards: PromocajitaCard[], now: Date): SourceOff
       price: price ?? null,
       normalPrice: price !== undefined && other !== undefined && other > price ? other : null,
       currency: "COP",
-      // The home card does not show the coupon: it is read from the offer page (readDealPage).
-      coupon: null,
+      coupon: dealCoupon(card.coupons),
       category: card.category?.replace(/\s+/g, " ").trim() || null,
       freeShipping: hasLine(card.text, /^env[ií]o gratis$/i),
       freeShippingEligible: hasLine(card.text, /^elegible\s+env[ií]o gratis$/i),
@@ -103,6 +113,9 @@ async function readCards(page: Page): Promise<PromocajitaCard[]> {
           category:
             card.querySelector<HTMLAnchorElement>('a[href^="/deals/categorias/"]')?.innerText ??
             null,
+          coupons: [
+            ...card.querySelectorAll<HTMLButtonElement>('button[aria-label="Copiar cupón"]'),
+          ].map((button) => button.innerText),
         });
       }
       return cards;
@@ -114,19 +127,12 @@ async function readCards(page: Page): Promise<PromocajitaCard[]> {
 const MAX_DEAL_PAGES = 15;
 const OFFER_IMAGE = /\/images\/offers\//;
 
-const COUPON_CODE = /^[A-Za-z0-9][A-Za-z0-9_-]{1,39}$/;
-
-/** The code on the offer page's "Copiar cupón" buttons (one per layout, same text), if any. */
-export function dealCoupon(buttonTexts: string[]): string | null {
-  return buttonTexts.map((text) => text.trim()).find((text) => COUPON_CODE.test(text)) ?? null;
-}
-
 type DealPage = { image: string | null; coupon: string | null };
 
 /**
- * What the home card leaves out, read from the offer's own page once it has rendered: the
+ * What the home card may leave out, read from the offer's own page once it has rendered: the
  * full-size picture (`og:image`, about 1200 px; most home cards show none, they load it lazily)
- * and the coupon, which only the offer page shows.
+ * and the coupon, in case the card did not show it.
  */
 async function readDealPage(page: Page, href: string): Promise<DealPage> {
   try {
@@ -172,7 +178,8 @@ export const promocajita: Source = {
         const { image, coupon } = await readDealPage(page, href);
         // The card's thumbnail (300 px) is the fallback when the page gives no picture.
         if (image) offer.imageUrl = image;
-        offer.coupon = coupon;
+        // The card's coupon reaches every offer, also those past MAX_DEAL_PAGES; the page fills in.
+        offer.coupon ??= coupon;
       }
       return offers;
     }),

@@ -35,6 +35,7 @@ describe("parsePromocajita", () => {
     link: "https://www.amazon.com/dp/B0H5W743CH?tag=pccajita-20&linkCode=ogi&th=1",
     image: null,
     category: "CUIDADO FACIAL",
+    coupons: [],
     ...extra,
   });
 
@@ -72,6 +73,15 @@ describe("parsePromocajita", () => {
       freeShipping: false,
       requiresMailbox: false,
     });
+  });
+
+  it("takes the coupon the card shows, and none when it shows none", () => {
+    const [withCoupon, without] = parsePromocajita(
+      [card({ coupons: ["SY8K8VSP", ""] }), card({ href: "/deal/otra-6ad929ea5dc732d88132095f" })],
+      NOW,
+    );
+    expect(withCoupon?.coupon).toBe("SY8K8VSP");
+    expect(without?.coupon).toBeNull();
   });
 
   it("keeps no old price when the card shows only one", () => {
