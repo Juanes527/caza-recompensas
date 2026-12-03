@@ -33,6 +33,10 @@ describe("parseOfertuHome", () => {
     expect(offers[2]).toMatchObject({ freeShipping: false, freeShippingEligible: true });
   });
 
+  it("reads the Prime mark", () => {
+    expect(offers.map((x) => x.requiresPrime)).toEqual([false, false, false, false, true, false]);
+  });
+
   it("keeps the coupon code when the post has one", () => {
     expect(offers[1]?.coupon).toBe("CUPON10");
   });

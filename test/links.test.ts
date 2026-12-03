@@ -111,6 +111,7 @@ describe("the run log", () => {
     freeShipping: false,
     freeShippingEligible: false,
     requiresMailbox: false,
+    requiresPrime: false,
     publishedAt: new Date("2026-10-22T00:27:04Z"),
     endAt: null,
     imageUrl: null,

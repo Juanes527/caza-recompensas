@@ -37,6 +37,8 @@ function toOffer(raw: unknown): SourceOffer | null {
     freeShipping: raw.shipping_cost === 0,
     freeShippingEligible: raw.applies_shipping === true,
     requiresMailbox: raw.virtual_locker === true,
+    // Shown as "Oferta prime" (the field's name is Ofertu's own).
+    requiresPrime: raw.aproved_lichigo === true,
     publishedAt,
     endAt: date(raw.end_date),
     imageUrl: text(raw.image_url),

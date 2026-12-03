@@ -64,6 +64,7 @@ export async function ingestOffer(
     ...(offer.freeShipping && { freeShipping: true }),
     ...(offer.freeShippingEligible && { freeShippingEligible: true }),
     ...(offer.requiresMailbox && { requiresMailbox: true }),
+    ...(offer.requiresPrime && { requiresPrime: true }),
     ...(offer.price && { currentPrice: offer.price }),
     ...(offer.normalPrice && offer.price && { originalPrice: offer.normalPrice }),
     ...(offer.endAt && { endAt: offer.endAt.toISOString() }),

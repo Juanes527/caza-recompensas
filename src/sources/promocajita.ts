@@ -69,6 +69,8 @@ export function parsePromocajita(cards: PromocajitaCard[], now: Date): SourceOff
       freeShipping: hasLine(card.text, /^env[ií]o gratis$/i),
       freeShippingEligible: hasLine(card.text, /^elegible\s+env[ií]o gratis$/i),
       requiresMailbox: hasLine(card.text, /^requiere\s+casillero$/i),
+      // Promocajita shows no Prime mark.
+      requiresPrime: false,
       publishedAt: createdAt(id) ?? relativeTime(card.text, now),
       endAt: null,
       imageUrl: card.image,

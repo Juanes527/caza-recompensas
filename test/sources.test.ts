@@ -3,11 +3,7 @@ import { describe, expect, it } from "vitest";
 import { copAmounts, relativeTime } from "../src/browser.ts";
 import { unwrapAmazonOnelink } from "../src/links.ts";
 import { descuentosTechId, toOffer } from "../src/sources/descuentostech.ts";
-import {
-  dealCoupon,
-  parsePromocajita,
-  type PromocajitaCard,
-} from "../src/sources/promocajita.ts";
+import { dealCoupon, parsePromocajita, type PromocajitaCard } from "../src/sources/promocajita.ts";
 
 const NOW = new Date("2026-10-21T12:00:00Z");
 
@@ -122,6 +118,10 @@ describe("DescuentosTech", () => {
         link: "https://www.amazon.com/dp/B0CCXT6NMQ?tag=destec2-20",
         coupon: "Y5VHXN7C",
         category: "HERRAMIENTA",
+        shop: "Newegg",
+        freeShipping: true,
+        requiresMailbox: true,
+        expired: false,
         price: 26020,
         image: null,
       },
@@ -133,6 +133,12 @@ describe("DescuentosTech", () => {
       price: 26020,
       coupon: "Y5VHXN7C",
       category: "HERRAMIENTA",
+      shop: "Newegg",
+      freeShipping: true,
+      freeShippingEligible: false,
+      requiresMailbox: true,
+      requiresPrime: false,
+      endAt: null,
       imageUrl: "https://x.supabase.co/a.jpg",
       normalPrice: null,
     });
@@ -146,6 +152,10 @@ describe("DescuentosTech", () => {
         link: "https://tienda.co/p",
         coupon: null,
         category: null,
+        shop: null,
+        freeShipping: false,
+        requiresMailbox: false,
+        expired: false,
         price: null,
         image: null,
       },
@@ -153,8 +163,41 @@ describe("DescuentosTech", () => {
     );
     expect(withoutPrice?.price).toBe(26020);
     expect(
-      toOffer(home, { link: null, coupon: null, category: null, price: null, image: null }, NOW),
+      toOffer(
+        home,
+        {
+          link: null,
+          coupon: null,
+          category: null,
+          shop: null,
+          freeShipping: false,
+          requiresMailbox: false,
+          expired: false,
+          price: null,
+          image: null,
+        },
+        NOW,
+      ),
     ).toBeNull();
+  });
+
+  it("ends now an offer its page marks as expired", () => {
+    const expired = toOffer(
+      home,
+      {
+        link: "https://tienda.co/p",
+        coupon: null,
+        category: null,
+        shop: null,
+        freeShipping: false,
+        requiresMailbox: false,
+        expired: true,
+        price: null,
+        image: null,
+      },
+      NOW,
+    );
+    expect(expired?.endAt).toEqual(NOW);
   });
 
   it("uses the product behind an Amazon OneLink wrapper", () => {
@@ -173,6 +216,10 @@ describe("DescuentosTech", () => {
           link: wrapped,
           coupon: null,
           category: null,
+          shop: null,
+          freeShipping: false,
+          requiresMailbox: false,
+          expired: false,
           price: null,
           image: null,
         },

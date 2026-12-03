@@ -17,6 +17,8 @@ export type SourceOffer = {
   freeShipping: boolean;
   freeShippingEligible: boolean;
   requiresMailbox: boolean;
+  /** A Prime deal: the price or the shipping needs Amazon Prime. */
+  requiresPrime: boolean;
   publishedAt: Date;
   endAt: Date | null;
   imageUrl: string | null;

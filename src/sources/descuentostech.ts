@@ -18,13 +18,20 @@ export type DescuentosTechCard = {
   image: string | null;
 };
 
-/** What only the offer's own page has: the store link and the coupon. */
+/** What only the offer's own page has: the store link, the coupon and the shipping marks. */
 export type DescuentosTechDetail = {
   /** The "VER OFERTA" link: the store, with the community's affiliate tag. */
   link: string | null;
   coupon: string | null;
   /** The offer's category as shown on its page, e.g. "HERRAMIENTA". */
   category: string | null;
+  /** The store's name as the page shows it ("Tienda: Amazon"), else its structured data's seller. */
+  shop: string | null;
+  /** The "✈ Envío gratis" and "Casillero" marks next to the store. */
+  freeShipping: boolean;
+  requiresMailbox: boolean;
+  /** The page marks the offer "Oferta expirada". */
+  expired: boolean;
   /** Price in COP from the page's structured data. */
   price: number | null;
   image: string | null;
@@ -54,19 +61,21 @@ export function toOffer(
     sourceId: id,
     title,
     link: unwrapAmazonOnelink(detail.link),
-    shop: null,
+    shop: detail.shop,
     price: detail.price ?? copAmounts(card.text)[0] ?? null,
     // The page shows a discount and the store's USD price, not the old price in COP.
     normalPrice: null,
     currency: "COP",
     coupon: detail.coupon,
     category: detail.category,
-    // The offer page shows nothing about shipping.
-    freeShipping: false,
+    freeShipping: detail.freeShipping,
+    // DescuentosTech has no "eligible for free shipping" nor Prime mark.
     freeShippingEligible: false,
-    requiresMailbox: false,
+    requiresMailbox: detail.requiresMailbox,
+    requiresPrime: false,
     publishedAt: relativeTime(card.text, now),
-    endAt: null,
+    // The page shows no end date, only that the offer already ended: then it ends now (skipped).
+    endAt: detail.expired ? now : null,
     imageUrl: detail.image ?? card.image,
   };
 }
@@ -100,6 +109,7 @@ async function readDetail(page: Page, href: string): Promise<DescuentosTechDetai
       document.querySelector<HTMLElement>(selector)?.innerText.trim() || null;
     let price: number | null = null;
     let image: string | null = null;
+    let seller: string | null = null;
     for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
       try {
         const graph = JSON.parse(script.textContent ?? "");
@@ -110,6 +120,8 @@ async function readDetail(page: Page, href: string): Promise<DescuentosTechDetai
         if (Number.isFinite(offerPrice) && offerPrice > 0) price = offerPrice;
         const pictures = [product?.image].flat().filter((u) => typeof u === "string");
         image = pictures[0] ?? null;
+        const name = product?.offers?.seller?.name;
+        if (typeof name === "string" && name.trim()) seller = name.trim();
       } catch {
         // structured data is optional
       }
@@ -118,6 +130,10 @@ async function readDetail(page: Page, href: string): Promise<DescuentosTechDetai
       link: document.querySelector<HTMLAnchorElement>("a.dt-btn-ver")?.href ?? null,
       coupon: text(".dt-coupon-code"),
       category: text(".dt-meta-cat"),
+      freeShipping: document.querySelector(".dt-free-ship") !== null,
+      requiresMailbox: document.querySelector(".dt-locker-badge") !== null,
+      expired: document.querySelector(".dt-expired-badge") !== null,
+      shop: text(".dt-store-name") ?? seller,
       price,
       image,
     };

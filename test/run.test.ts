@@ -25,6 +25,7 @@ const offer = (id: number, extra: Partial<SourceOffer> = {}): SourceOffer => ({
   freeShipping: false,
   freeShippingEligible: false,
   requiresMailbox: false,
+  requiresPrime: false,
   publishedAt: new Date(NOW.getTime() - id * 60_000),
   endAt: null,
   imageUrl: null,
