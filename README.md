@@ -45,7 +45,7 @@ Al ritmo de 2 min salen como máximo unas 25 ofertas por corrida. `npm run dry-r
 Ninguna tiene API oficial. Hay dos formas de leerlas (`src/sources`):
 
 - **Datos embebidos en el HTML:** algunas páginas traen el listado como JSON dentro de la propia página. Se lee con `fetch`, sin navegador, y suele incluir precio, cupón y fecha de fin.
-- **Aplicaciones de una sola página:** el HTML llega vacío, así que se renderizan con Playwright. Si el enlace de la tienda, el cupón o la imagen (`og:image`) solo están en la página de cada oferta, se abre únicamente para las no vistas y recientes (máx. 12 a 15 por corrida). Los enlaces de Amazon OneLink (`amazon.co.uk/…?ar_su=`) se desenvuelven al producto real, y las ofertas que son cupones de tienda (sin enlace de producto) se omiten.
+- **Aplicaciones de una sola página:** el HTML llega vacío, así que se renderizan con Playwright. Si el enlace de la tienda, el cupón o la imagen (`og:image`) solo están en la página de cada oferta, se abre únicamente para las no vistas y recientes (máx. 12 a 15 por corrida). Los enlaces de Amazon OneLink (`amazon.co.uk/…?ar_su=`) se desenvuelven al producto real. Un post que es un cupón de tienda (el título lo dice —«Cupón de descuento en ENEBA 13%»— y trae código; un producto «con cupón» sigue siendo producto) se manda como cupón (`kind: "coupon"`): con su descuento (porcentaje o valor en COP/USD, del título o de la tarjeta), el texto del post y, si lo tiene, el enlace del botón «APLICAR CUPÓN»; puede no tener enlace.
 
 Agregar una fuente es crear un archivo en `src/sources` que cumpla `Source` (ver `src/types.ts`) y registrarlo en `src/sources/index.ts`.
 

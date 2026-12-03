@@ -3,7 +3,15 @@ import { describe, expect, it } from "vitest";
 import { copAmounts, relativeTime } from "../src/browser.ts";
 import { unwrapAmazonOnelink } from "../src/links.ts";
 import { descuentosTechId, toOffer } from "../src/sources/descuentostech.ts";
-import { dealCoupon, parsePromocajita, type PromocajitaCard } from "../src/sources/promocajita.ts";
+import {
+  couponDiscount,
+  dealCoupon,
+  isCouponTitle,
+  parsePromocajita,
+  storeFromTitle,
+  usdAmounts,
+  type PromocajitaCard,
+} from "../src/sources/promocajita.ts";
 
 const NOW = new Date("2026-10-21T12:00:00Z");
 
@@ -115,6 +123,78 @@ describe("parsePromocajita", () => {
         NOW,
       ),
     ).toEqual([]);
+  });
+});
+
+describe("Promocajita coupon posts (D-132)", () => {
+  const coupon = (extra: Partial<PromocajitaCard>): PromocajitaCard => ({
+    href: "/deal/disponible-cupon-para-amazon-bancolblack-con-tarjetas-bancolombia-6b08f5c5b7c64296ea415bec",
+    title: "Disponible cupon para Amazon BANCOLBLACK con tarjetas Bancolombia",
+    text: "Hace 6 días\nTIENDAS\nDisponible cupon para Amazon BANCOLBLACK\n$ 20 USD\nBANCOLBLACK",
+    link: null,
+    image: null,
+    category: "TIENDAS",
+    coupons: ["BANCOLBLACK"],
+    ...extra,
+  });
+
+  it("tells a coupon post by its title, never a product sold with a coupon", () => {
+    expect(isCouponTitle("Cupon de descuento en ENEBA 13% en compras digitales")).toBe(true);
+    expect(isCouponTitle("Disponible cupón para Amazon BANCOLBLACK")).toBe(true);
+    expect(isCouponTitle("Código de descuento Rappi")).toBe(true);
+    expect(isCouponTitle("Audífonos Sony WH-1000XM5 con cupón")).toBe(false);
+    expect(isCouponTitle("Kit Mini Medicube Glow Favorites")).toBe(false);
+  });
+
+  it("reads the discount from the title first, else from the card", () => {
+    // The card shows the price of the game used as an example; the title has the coupon's 13 %.
+    expect(couponDiscount("Cupon de descuento en ENEBA 13% en compras", "$ 11,36 USD")).toEqual({
+      discountType: "PERCENT",
+      discount: 13,
+      currency: null,
+    });
+    expect(couponDiscount("CUPON CASITA 10USD DE DESCUENTO", "$10.00 USD OFF")).toEqual({
+      discountType: "AMOUNT",
+      discount: 10,
+      currency: "USD",
+    });
+    expect(couponDiscount("Cupón para Amazon", "$ 20 USD")).toMatchObject({ discount: 20 });
+    expect(couponDiscount("Cupón Rappi", "$20.000 COP")).toEqual({
+      discountType: "AMOUNT",
+      discount: 20000,
+      currency: "COP",
+    });
+    expect(couponDiscount("Cupón Rappi", "sin valor")).toBeNull();
+    expect(usdAmounts("$ 11,36 USD · $10.00 USD OFF")).toEqual([11.36, 10]);
+  });
+
+  it("guesses the store from the title", () => {
+    expect(storeFromTitle("Disponible cupon para Amazon BANCOLBLACK")).toBe("Amazon");
+    expect(storeFromTitle("Cupon de descuento en ENEBA 13% en compras digitales")).toBe("ENEBA");
+    expect(storeFromTitle("CUPON CASITA 10USD DE DESCUENTO")).toBeNull();
+  });
+
+  it("keeps a coupon post without a link, as a coupon with its discount and no price", () => {
+    const [offer] = parsePromocajita([coupon({})], NOW);
+    expect(offer).toMatchObject({
+      sourceId: "6b08f5c5b7c64296ea415bec",
+      link: null,
+      shop: "Amazon",
+      coupon: "BANCOLBLACK",
+      price: null,
+      category: "TIENDAS",
+      couponPost: { discountType: "AMOUNT", discount: 20, currency: "USD", description: null },
+    });
+  });
+
+  it("needs the code: a coupon title without one, and no link, is skipped", () => {
+    expect(parsePromocajita([coupon({ coupons: [] })], NOW)).toEqual([]);
+    // With a link it is read as an ordinary post.
+    const [offer] = parsePromocajita(
+      [coupon({ coupons: [], link: "https://www.amazon.com/promo" })],
+      NOW,
+    );
+    expect(offer?.couponPost).toBeUndefined();
   });
 });
 

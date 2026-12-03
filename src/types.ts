@@ -4,8 +4,11 @@ export type SourceOffer = {
   /** Id inside the source; with `source` it identifies the post across runs. */
   sourceId: string;
   title: string;
-  /** The source's outbound link. Usually an affiliate short link: never publish it as is. */
-  link: string;
+  /**
+   * The source's outbound link. Usually an affiliate short link: never publish it as is. Only a
+   * coupon post may have none (a code used at checkout, e.g. one for a bank's cards).
+   */
+  link: string | null;
   shop: string | null;
   price: number | null;
   normalPrice: number | null;
@@ -22,6 +25,18 @@ export type SourceOffer = {
   publishedAt: Date;
   endAt: Date | null;
   imageUrl: string | null;
+  /** Set when the post is a store coupon (a code and its discount), not a product. */
+  couponPost?: CouponPost;
+};
+
+/** What a coupon post gives besides its code (`coupon`): the discount and the post's text. */
+export type CouponPost = {
+  discountType: "PERCENT" | "AMOUNT";
+  discount: number;
+  /** The amount's currency; null for a percentage. */
+  currency: "COP" | "USD" | null;
+  /** The post's own text: conditions and how to use it. */
+  description: string | null;
 };
 
 /** A community the bot reads. */

@@ -48,11 +48,32 @@ export async function wakeDestination(config: IngestConfig): Promise<boolean> {
   }
 }
 
-export async function ingestOffer(
-  config: IngestConfig,
-  offer: SourceOffer,
-): Promise<IngestOutcome> {
-  const body = {
+/**
+ * What the destination expects for a coupon post (kind "coupon"): the code, its discount, the
+ * post's text and a picture; the link only when the post has one. Null when it cannot be sent:
+ * the destination requires a picture, as for products (no_images).
+ */
+export function couponBody(offer: SourceOffer): Record<string, unknown> | null {
+  const post = offer.couponPost;
+  if (!post || !offer.coupon || !offer.imageUrl) return null;
+  return {
+    kind: "coupon",
+    title: offer.title,
+    couponCode: offer.coupon,
+    ...(offer.link && { link: offer.link }),
+    ...(offer.shop && { store: offer.shop }),
+    discountType: post.discountType,
+    discount: post.discount,
+    ...(post.currency && { currency: post.currency }),
+    ...(post.description && { description: post.description }),
+    ...(offer.category && { category: offer.category }),
+    ...(offer.endAt && { endAt: offer.endAt.toISOString() }),
+    imageUrl: offer.imageUrl,
+  };
+}
+
+function productBody(offer: SourceOffer): Record<string, unknown> {
+  return {
     link: offer.link,
     title: offer.title,
     ...(offer.coupon && { couponCode: offer.coupon }),
@@ -71,6 +92,20 @@ export async function ingestOffer(
     ...(offer.endAt && { endAt: offer.endAt.toISOString() }),
     ...(offer.imageUrl && { imageUrl: offer.imageUrl }),
   };
+}
+
+export async function ingestOffer(
+  config: IngestConfig,
+  offer: SourceOffer,
+): Promise<IngestOutcome> {
+  let body: Record<string, unknown>;
+  if (offer.couponPost) {
+    const coupon = couponBody(offer);
+    if (!coupon) return { kind: "rejected", reason: "no_images" };
+    body = coupon;
+  } else {
+    body = productBody(offer);
+  }
 
   let response: Response;
   try {

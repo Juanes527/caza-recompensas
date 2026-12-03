@@ -35,13 +35,16 @@ for (const source of SOURCES.filter((s) => !only || s.name === only)) {
 
   for (const [index, o] of selected.entries()) {
     const store =
-      index < RESOLVE
+      o.link === null
+        ? "(no link)"
+        : index < RESOLVE
         ? await resolveStoreUrl(o.link).catch((e: unknown) => `ERROR ${String(e)}`)
         : "(not followed)";
     console.log(
       [
         `#${o.sourceId} ${o.title.slice(0, 70)}`,
-        `   ${o.shop ?? "?"} · cat ${o.category ?? "-"} · ${o.price ?? "?"} COP (before ${o.normalPrice ?? "?"})` +
+        `   ${o.couponPost ? `CUPÓN ${o.couponPost.discount}${o.couponPost.discountType === "PERCENT" ? " %" : ` ${o.couponPost.currency}`} · ` : ""}` +
+          `${o.shop ?? "?"} · cat ${o.category ?? "-"} · ${o.price ?? "?"} COP (before ${o.normalPrice ?? "?"})` +
           ` · image ${o.imageUrl ? "yes" : "NO"} · coupon ${o.coupon ?? "-"}${o.freeShipping ? " · ENVÍO GRATIS" : ""}${o.freeShippingEligible ? " · elegible envío gratis" : ""}${o.requiresMailbox ? " · CASILLERO" : ""}${o.requiresPrime ? " · PRIME" : ""} · posted ${o.publishedAt.toISOString()}`,
         `   ${o.link}\n   -> ${store}`,
       ].join("\n"),

@@ -37,7 +37,8 @@ if (offers.length > 0 && !(await wakeDestination(config))) {
 
 const summary = await runOnce({
   offers,
-  ingest: async (offer) => ingestOffer(config, { ...offer, link: await resolveOrKeep(offer.link) }),
+  ingest: async (offer) =>
+    ingestOffer(config, { ...offer, link: offer.link && (await resolveOrKeep(offer.link)) }),
   seen,
   maxAgeMs: policy.maxAgeMs,
   gapMs: policy.gapMs,
