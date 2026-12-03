@@ -72,7 +72,26 @@ export function couponBody(offer: SourceOffer): Record<string, unknown> | null {
   };
 }
 
+/**
+ * "gratis" that is not about the shipping, a second item ("lleva otro gratis", 2x1) nor a gift
+ * with a purchase ("Xiaomi 15 + GRATIS Scooter").
+ */
+const FREE_TITLE = /\bgratis\b/i;
+const NOT_FREE_ITSELF =
+  /env[ií]o\s+gratis|\+\s*gratis|\b(?:otr[oa]s?|segund[oa]|lleva\w*|regalo)\s+(?:\S+\s+)?gratis|\b\d\s*x\s*\d\b/i;
+
+/**
+ * The price to send: the post's own, or 0 when it shows none but its title says the deal itself
+ * is free ("Epic games: Juegos misteriosos gratis…": Promocajita shows no price nor "GRATIS" mark
+ * for it). A deal with a price is never made free by its title.
+ */
+export function priceToSend(offer: Pick<SourceOffer, "price" | "title">): number | null {
+  if (offer.price !== null) return offer.price;
+  return FREE_TITLE.test(offer.title) && !NOT_FREE_ITSELF.test(offer.title) ? 0 : null;
+}
+
 function productBody(offer: SourceOffer): Record<string, unknown> {
+  const price = priceToSend(offer);
   return {
     link: offer.link,
     title: offer.title,
@@ -85,10 +104,10 @@ function productBody(offer: SourceOffer): Record<string, unknown> {
     ...(offer.requiresMailbox && { requiresMailbox: true }),
     ...(offer.requiresPrime && { requiresPrime: true }),
     // 0 is a free deal: sent, so the destination lists it as free.
-    ...(offer.price !== null && { currentPrice: offer.price }),
-    ...(offer.price !== null &&
+    ...(price !== null && { currentPrice: price }),
+    ...(price !== null &&
       offer.normalPrice !== null &&
-      offer.normalPrice > offer.price && { originalPrice: offer.normalPrice }),
+      offer.normalPrice > price && { originalPrice: offer.normalPrice }),
     ...(offer.endAt && { endAt: offer.endAt.toISOString() }),
     ...(offer.imageUrl && { imageUrl: offer.imageUrl }),
   };

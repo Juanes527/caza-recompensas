@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { couponBody, ingestOffer, wakeDestination } from "../src/destination.ts";
+import { couponBody, ingestOffer, priceToSend, wakeDestination } from "../src/destination.ts";
 import type { SourceOffer } from "../src/types.ts";
 
 const config = (fetch: typeof globalThis.fetch) => ({
@@ -87,5 +87,24 @@ describe("ingestOffer with a coupon post (D-132)", () => {
       }),
     ).toMatchObject({ link: "https://www.eneba.com/us/x?af_id=pccajita", discount: 13 });
     expect(couponBody({ ...post, couponPost: { ...post.couponPost!, currency: null } })).not.toHaveProperty("currency");
+  });
+});
+
+describe("priceToSend", () => {
+  const free = (title: string, price: number | null = null) => priceToSend({ title, price });
+
+  it("sends 0 for a post with no price whose title says the deal itself is free", () => {
+    expect(free("Epic games: Juegos misteriosos gratis a partir de la otra semana")).toBe(0);
+    expect(free("Strange Antiquities GRATIS en Epic")).toBe(0);
+  });
+
+  it("never makes free a post with a price, the shipping, a second item or a gift", () => {
+    expect(free("Juegos gratis", 15000)).toBe(15000);
+    expect(free("Audífonos JBL con envío gratis")).toBeNull();
+    expect(free("Compra uno y lleva otro gratis")).toBeNull();
+    expect(free("2x1 en pizzas, la segunda gratis")).toBeNull();
+    expect(free("REDMI Pad 2(4+128)+ GRATIS Headphones Neo+Cover")).toBeNull();
+    expect(free("Ojoo llevate el Xiaomi 15 Verde + GRATIS SCOOTER")).toBeNull();
+    expect(free("Silla de oficina")).toBeNull();
   });
 });
