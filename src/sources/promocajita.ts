@@ -37,6 +37,10 @@ function hasLine(text: string, pattern: RegExp): boolean {
   return text.split("\n").some((line) => pattern.test(line.trim()));
 }
 
+/** The card's "OFERTA EXPIRADA" mark; the offer page says "La oferta expiró hace …". */
+const EXPIRED_LINE = /^oferta expirada$/i;
+const EXPIRED_PAGE = /la oferta expir[oó]/i;
+
 function createdAt(objectId: string): Date | null {
   const date = new Date(parseInt(objectId.slice(0, 8), 16) * 1000);
   return Number.isNaN(date.getTime()) ? null : date;
@@ -72,7 +76,8 @@ export function parsePromocajita(cards: PromocajitaCard[], now: Date): SourceOff
       // Promocajita shows no Prime mark.
       requiresPrime: false,
       publishedAt: createdAt(id) ?? relativeTime(card.text, now),
-      endAt: null,
+      // No end date is shown, only that the offer already ended: then it ends now (skipped).
+      endAt: hasLine(card.text, EXPIRED_LINE) ? now : null,
       imageUrl: card.image,
     });
   }
@@ -125,16 +130,20 @@ async function readCards(page: Page): Promise<PromocajitaCard[]> {
   }
 }
 
-/** Offer pages opened per run for their picture and coupon: the newest ones. */
-const MAX_DEAL_PAGES = 15;
+/**
+ * Offer pages opened per run for their picture, coupon and expired mark: the newest ones. Most home
+ * cards show no picture, so an offer whose page is not opened is sent without one and rejected
+ * (no_images): the cap covers every card of the home page (about 35), a few seconds each.
+ */
+const MAX_DEAL_PAGES = 40;
 const OFFER_IMAGE = /\/images\/offers\//;
 
-type DealPage = { image: string | null; coupon: string | null };
+type DealPage = { image: string | null; coupon: string | null; expired: boolean };
 
 /**
  * What the home card may leave out, read from the offer's own page once it has rendered: the
  * full-size picture (`og:image`, about 1200 px; most home cards show none, they load it lazily)
- * and the coupon, in case the card did not show it.
+ * and the coupon, in case the card did not show it; also whether it already expired.
  */
 async function readDealPage(page: Page, href: string): Promise<DealPage> {
   try {
@@ -143,11 +152,14 @@ async function readDealPage(page: Page, href: string): Promise<DealPage> {
       () =>
         /\/images\/offers\//.test(
           document.querySelector('meta[property="og:image"]')?.getAttribute("content") ?? "",
-        ),
+        ) &&
+        // The offer itself has rendered (its "IR A LA OFERTA" button), with its expired mark if any.
+        /ir a la oferta/i.test(document.body.innerText),
       undefined,
       { timeout: 10_000 },
     );
-    const { image, couponTexts } = await page.evaluate(() => ({
+    const { image, couponTexts, text } = await page.evaluate(() => ({
+      text: document.body.innerText,
       image: document.querySelector('meta[property="og:image"]')?.getAttribute("content") ?? null,
       couponTexts: [
         ...document.querySelectorAll<HTMLButtonElement>('button[aria-label="Copiar cupón"]'),
@@ -156,9 +168,10 @@ async function readDealPage(page: Page, href: string): Promise<DealPage> {
     return {
       image: image && OFFER_IMAGE.test(image) ? image : null,
       coupon: dealCoupon(couponTexts),
+      expired: EXPIRED_PAGE.test(text),
     };
   } catch {
-    return { image: null, coupon: null };
+    return { image: null, coupon: null, expired: false };
   }
 }
 
@@ -177,7 +190,8 @@ export const promocajita: Source = {
       for (const offer of pending) {
         const href = hrefOf.get(offer.sourceId);
         if (!href) continue;
-        const { image, coupon } = await readDealPage(page, href);
+        const { image, coupon, expired } = await readDealPage(page, href);
+        if (expired) offer.endAt = new Date();
         // The card's thumbnail (300 px) is the fallback when the page gives no picture.
         if (image) offer.imageUrl = image;
         // The card's coupon reaches every offer, also those past MAX_DEAL_PAGES; the page fills in.

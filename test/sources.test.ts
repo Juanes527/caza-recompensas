@@ -80,6 +80,18 @@ describe("parsePromocajita", () => {
     expect(without?.coupon).toBeNull();
   });
 
+  it("ends now an offer its card marks as expired", () => {
+    const [expired, live] = parsePromocajita(
+      [
+        card({ text: "Hace 2 horas\nOFERTA EXPIRADA\n$178.416 COP" }),
+        card({ href: "/deal/otra-6ad929ea5dc732d88132095f" }),
+      ],
+      NOW,
+    );
+    expect(expired?.endAt).toEqual(NOW);
+    expect(live?.endAt).toBeNull();
+  });
+
   it("keeps no old price when the card shows only one", () => {
     const [offer] = parsePromocajita(
       [card({ text: "Hace 8 minutos\n$217.610 COP\nTienda Amazon" })],
