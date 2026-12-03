@@ -1,3 +1,4 @@
+import { couponOf } from "../coupons.ts";
 import type { Source, SourceOffer } from "../types.ts";
 
 export const OFERTU_HOME = "https://www.ofertu.co/";
@@ -22,17 +23,28 @@ function toOffer(raw: unknown): SourceOffer | null {
   const publishedAt = date(raw.published_at);
   if ((typeof id !== "number" && typeof id !== "string") || !title || !publishedAt) return null;
   if (!link || !/^https?:\/\//i.test(link)) return null;
+  // Ofertu: actual_price 0 = free ("30 días gratis de Amazon Prime"); no price is null.
+  const price = raw.actual_price === 0 ? 0 : money(raw.actual_price);
+  const coupon = text(raw.code);
+  // A coupon post ("Cupón de 10 USD de Descuento en Amazon.com…", code CASITA) has no price; its
+  // discount is in the title or the summary. The summary is cut short ("Ideal para.....") so it
+  // is not sent as the coupon's text.
+  const couponPost = couponOf({
+    title,
+    code: coupon,
+    price,
+    text: text(raw.short_description) ?? "",
+  });
   return {
     source: "ofertu",
     sourceId: String(id),
     title,
     link,
     shop: text(raw.shop),
-    // Ofertu: actual_price 0 = free ("30 días gratis de Amazon Prime"); no price is null.
-    price: raw.actual_price === 0 ? 0 : money(raw.actual_price),
+    price,
     normalPrice: money(raw.normal_price),
     currency: "COP",
-    coupon: text(raw.code),
+    coupon,
     category: null,
     // Ofertu: shipping_cost 0 = "Envío gratis", applies_shipping = "Elegible para envío gratis".
     freeShipping: raw.shipping_cost === 0,
@@ -43,6 +55,7 @@ function toOffer(raw: unknown): SourceOffer | null {
     publishedAt,
     endAt: date(raw.end_date),
     imageUrl: text(raw.image_url),
+    ...(couponPost && { couponPost }),
   };
 }
 

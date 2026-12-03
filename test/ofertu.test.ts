@@ -90,3 +90,55 @@ describe("clean", () => {
     );
   });
 });
+
+describe("Ofertu coupon posts (D-132)", () => {
+  const page = (items: unknown[]) =>
+    `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+      props: {
+        pageProps: {
+          fallback: {
+            "https://api.ofertu.co/api/ofertu/offers?order=published_at&page=1&per_page=24": items,
+          },
+        },
+      },
+    })}</script>`;
+  const post = (extra: Record<string, unknown>) => ({
+    id: 97398,
+    title: "Cupón de 10 USD de Descuento en Amazon.com Pagando con Davivienda, DaviPlata o DAVIbank",
+    url: "https://www.amazon.com/-/es/b/ref=ae_bd_davivienda_wd/?node=18096121011",
+    image_url: "https://ofertu.s3.us-east-1.amazonaws.com/5f0wj2fa9zvl0bwltat61o3tixun",
+    short_description:
+      "Échenle un ojo a este gangazo de cupón promocional de 10 USD de descuento directo en Amazon.com los días jueves usando el código CASITA . Ideal para.....",
+    published_at: "2026-12-03T14:39:30.567-05:00",
+    end_date: "2026-12-11T14:53:00.000-05:00",
+    shop: "Amazon",
+    applies_shipping: true,
+    code: "CASITA",
+    ...extra,
+  });
+
+  it("sends a coupon title with a code and no price as a coupon, with the title's discount", () => {
+    const [offer] = parseOfertuHome(page([post({})]));
+    expect(offer).toMatchObject({
+      coupon: "CASITA",
+      price: null,
+      shop: "Amazon",
+      couponPost: { discountType: "AMOUNT", discount: 10, currency: "USD", description: null },
+    });
+  });
+
+  it("keeps a product that comes with a coupon as a product", () => {
+    const [withPrice, withoutCode] = parseOfertuHome(
+      page([
+        post({
+          id: 1,
+          title: "Freidora de Aire Black+Decker Purify 4 Litros + Cupón de Descuento en Mercado Libre",
+          actual_price: 189900,
+        }),
+        post({ id: 2, code: "" }),
+      ]),
+    );
+    expect(withPrice?.couponPost).toBeUndefined();
+    expect(withoutCode?.couponPost).toBeUndefined();
+  });
+});

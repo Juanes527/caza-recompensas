@@ -3,15 +3,8 @@ import { describe, expect, it } from "vitest";
 import { copAmounts, relativeTime } from "../src/browser.ts";
 import { unwrapAmazonOnelink } from "../src/links.ts";
 import { descuentosTechId, toOffer } from "../src/sources/descuentostech.ts";
-import {
-  couponDiscount,
-  dealCoupon,
-  isCouponTitle,
-  parsePromocajita,
-  storeFromTitle,
-  usdAmounts,
-  type PromocajitaCard,
-} from "../src/sources/promocajita.ts";
+import { couponDiscount, isCouponTitle, storeFromTitle, usdAmounts } from "../src/coupons.ts";
+import { dealCoupon, parsePromocajita, type PromocajitaCard } from "../src/sources/promocajita.ts";
 
 const NOW = new Date("2026-10-21T12:00:00Z");
 
@@ -243,6 +236,29 @@ describe("DescuentosTech", () => {
       normalPrice: null,
     });
     expect(offer?.publishedAt.toISOString()).toBe("2026-10-21T11:40:00.000Z");
+  });
+
+  it("sends a coupon post (coupon title, code, no price) as a coupon", () => {
+    const detail = {
+      link: "https://www.eneba.com/us/promo",
+      coupon: "CD13",
+      category: "VIDEOJUEGOS",
+      shop: "Eneba",
+      freeShipping: false,
+      requiresMailbox: false,
+      expired: false,
+      price: null,
+      image: null,
+    };
+    const card = { ...home, title: "Cupón de descuento en ENEBA 13% en juegos digitales", text: "🕐 Hace 5 min" };
+    expect(toOffer(card, detail, NOW)?.couponPost).toEqual({
+      discountType: "PERCENT",
+      discount: 13,
+      currency: null,
+      description: null,
+    });
+    // A free game (price 0) or a product with a price is never a coupon.
+    expect(toOffer(card, { ...detail, price: 0 }, NOW)?.couponPost).toBeUndefined();
   });
 
   it("falls back to the card price and drops posts without a store link", () => {

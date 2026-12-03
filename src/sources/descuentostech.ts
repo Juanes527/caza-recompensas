@@ -1,6 +1,7 @@
 import type { Page } from "playwright";
 
 import { copAmounts, relativeTime, withPage } from "../browser.ts";
+import { couponOf } from "../coupons.ts";
 import { unwrapAmazonOnelink } from "../links.ts";
 import type { Source, SourceOffer } from "../types.ts";
 
@@ -32,7 +33,7 @@ export type DescuentosTechDetail = {
   requiresMailbox: boolean;
   /** The page marks the offer "Oferta expirada". */
   expired: boolean;
-  /** Price in COP from the page's structured data. */
+  /** Price in COP from the page's structured data; 0 when the page shows "GRATIS". */
   price: number | null;
   image: string | null;
 };
@@ -56,13 +57,15 @@ export function toOffer(
   const id = descuentosTechId(card.href);
   const title = card.title.replace(/\s+/g, " ").trim();
   if (!id || title.length < 5 || !detail.link || !/^https?:\/\//i.test(detail.link)) return null;
+  const price = detail.price ?? copAmounts(card.text)[0] ?? null;
+  const couponPost = couponOf({ title, code: detail.coupon, price, text: card.text });
   return {
     source: "descuentostech",
     sourceId: id,
     title,
     link: unwrapAmazonOnelink(detail.link),
     shop: detail.shop,
-    price: detail.price ?? copAmounts(card.text)[0] ?? null,
+    price,
     // The page shows a discount and the store's USD price, not the old price in COP.
     normalPrice: null,
     currency: "COP",
@@ -77,6 +80,7 @@ export function toOffer(
     // The page shows no end date, only that the offer already ended: then it ends now (skipped).
     endAt: detail.expired ? now : null,
     imageUrl: detail.image ?? card.image,
+    ...(couponPost && { couponPost }),
   };
 }
 
@@ -118,6 +122,14 @@ async function readDetail(page: Page, href: string): Promise<DescuentosTechDetai
         );
         const offerPrice = Number(product?.offers?.price);
         if (Number.isFinite(offerPrice) && offerPrice > 0) price = offerPrice;
+        // A free game gives price 0 here and "GRATIS" as the offer's own price (".dt-price-now";
+        // the similar offers below use other classes). A 0 alone could mean "no price".
+        if (
+          offerPrice === 0 &&
+          /^gratis$/i.test(document.querySelector(".dt-price-now")?.textContent?.trim() ?? "")
+        ) {
+          price = 0;
+        }
         const pictures = [product?.image].flat().filter((u) => typeof u === "string");
         image = pictures[0] ?? null;
         const name = product?.offers?.seller?.name;
