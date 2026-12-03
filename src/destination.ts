@@ -56,6 +56,10 @@ export async function ingestOffer(
     link: offer.link,
     title: offer.title,
     ...(offer.coupon && { couponCode: offer.coupon }),
+    // Names a new store only when its page cannot be read and the link's domain carries the name.
+    ...(offer.shop && { store: offer.shop }),
+    // Names a new store only when the store page cannot be read and the link's domain carries it.
+    ...(offer.shop && { store: offer.shop }),
     ...(offer.category && { category: offer.category }),
     ...(offer.freeShipping && { freeShipping: true }),
     ...(offer.freeShippingEligible && { freeShippingEligible: true }),

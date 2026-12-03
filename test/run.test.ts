@@ -213,6 +213,7 @@ describe("ingestOffer", () => {
       link: "https://amzn.to/1",
       title: "Oferta 1",
       couponCode: "ABC12",
+      store: "Amazon",
       category: "CUIDADO FACIAL",
       freeShippingEligible: true,
       requiresMailbox: true,
