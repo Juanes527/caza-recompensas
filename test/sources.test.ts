@@ -92,6 +92,14 @@ describe("parsePromocajita", () => {
     expect(live?.endAt).toBeNull();
   });
 
+  it("reads a free deal as price 0 with its old price", () => {
+    const [offer] = parsePromocajita(
+      [card({ text: "Hace 8 minutos\nGRATIS\n$55.900 COP\n-100%\nEnvío gratis" })],
+      NOW,
+    );
+    expect(offer).toMatchObject({ price: 0, normalPrice: 55900, freeShipping: true });
+  });
+
   it("keeps no old price when the card shows only one", () => {
     const [offer] = parsePromocajita(
       [card({ text: "Hace 8 minutos\n$217.610 COP\nTienda Amazon" })],

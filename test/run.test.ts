@@ -224,6 +224,13 @@ describe("ingestOffer", () => {
     });
   });
 
+  it("sends a free deal's price 0 and its old price", async () => {
+    const c = config(201, { slug: "x" });
+    await ingestOffer(c, offer(1, { price: 0, normalPrice: 55900 }));
+    const body = JSON.parse(vi.mocked(c.fetch).mock.calls[0]![1]!.body as string);
+    expect(body).toMatchObject({ currentPrice: 0, originalPrice: 55900 });
+  });
+
   it.each([
     [201, { slug: "s" }, { kind: "published", slug: "s" }],
     [409, { slug: "s" }, { kind: "duplicate", slug: "s" }],

@@ -37,6 +37,33 @@ describe("parseOfertuHome", () => {
     expect(offers.map((x) => x.requiresPrime)).toEqual([false, false, false, false, true, false]);
   });
 
+  it("reads price 0 as a free deal and no price as none", () => {
+    const page = (offer: object) =>
+      `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+        props: {
+          pageProps: {
+            fallback: {
+              "https://api-nest.ofertu.co/api/ofertu/offers?page=1": [
+                {
+                  id: 1,
+                  title: "30 dias gratis de amazon prime",
+                  url: "https://amzn.to/x",
+                  published_at: "2026-12-03T10:00:00-05:00",
+                  normal_price: null,
+                  ...offer,
+                },
+              ],
+            },
+          },
+        },
+      })}</script>`;
+    expect(parseOfertuHome(page({ actual_price: 0 }))[0]).toMatchObject({
+      price: 0,
+      normalPrice: null,
+    });
+    expect(parseOfertuHome(page({ actual_price: null }))[0]?.price).toBeNull();
+  });
+
   it("keeps the coupon code when the post has one", () => {
     expect(offers[1]?.coupon).toBe("CUPON10");
   });

@@ -28,7 +28,8 @@ function toOffer(raw: unknown): SourceOffer | null {
     title,
     link,
     shop: text(raw.shop),
-    price: money(raw.actual_price),
+    // Ofertu: actual_price 0 = free ("30 días gratis de Amazon Prime"); no price is null.
+    price: raw.actual_price === 0 ? 0 : money(raw.actual_price),
     normalPrice: money(raw.normal_price),
     currency: "COP",
     coupon: text(raw.code),

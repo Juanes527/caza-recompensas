@@ -40,6 +40,7 @@ function hasLine(text: string, pattern: RegExp): boolean {
 /** The card's "OFERTA EXPIRADA" mark; the offer page says "La oferta expiró hace …". */
 const EXPIRED_LINE = /^oferta expirada$/i;
 const EXPIRED_PAGE = /la oferta expir[oó]/i;
+const FREE_LINE = /^gratis$/i;
 
 function createdAt(objectId: string): Date | null {
   const date = new Date(parseInt(objectId.slice(0, 8), 16) * 1000);
@@ -58,7 +59,9 @@ export function parsePromocajita(cards: PromocajitaCard[], now: Date): SourceOff
     const title = card.title.replace(/\s+/g, " ").trim();
     if (!id || title.length < 5 || !card.link || !/^https?:\/\//i.test(card.link)) continue;
 
-    const [price, other] = copAmounts(card.text);
+    // A free deal shows "GRATIS" in place of the price, and its old price after it.
+    const amounts = copAmounts(card.text);
+    const [price, other] = hasLine(card.text, FREE_LINE) ? [0, ...amounts] : amounts;
     offers.push({
       source: "promocajita",
       sourceId: id,

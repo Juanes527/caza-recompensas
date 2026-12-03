@@ -58,15 +58,16 @@ export async function ingestOffer(
     ...(offer.coupon && { couponCode: offer.coupon }),
     // Names a new store only when its page cannot be read and the link's domain carries the name.
     ...(offer.shop && { store: offer.shop }),
-    // Names a new store only when the store page cannot be read and the link's domain carries it.
-    ...(offer.shop && { store: offer.shop }),
     ...(offer.category && { category: offer.category }),
     ...(offer.freeShipping && { freeShipping: true }),
     ...(offer.freeShippingEligible && { freeShippingEligible: true }),
     ...(offer.requiresMailbox && { requiresMailbox: true }),
     ...(offer.requiresPrime && { requiresPrime: true }),
-    ...(offer.price && { currentPrice: offer.price }),
-    ...(offer.normalPrice && offer.price && { originalPrice: offer.normalPrice }),
+    // 0 is a free deal: sent, so the destination lists it as free.
+    ...(offer.price !== null && { currentPrice: offer.price }),
+    ...(offer.price !== null &&
+      offer.normalPrice !== null &&
+      offer.normalPrice > offer.price && { originalPrice: offer.normalPrice }),
     ...(offer.endAt && { endAt: offer.endAt.toISOString() }),
     ...(offer.imageUrl && { imageUrl: offer.imageUrl }),
   };
