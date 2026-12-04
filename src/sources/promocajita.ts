@@ -1,7 +1,7 @@
 import type { Page } from "playwright";
 
 import { copAmounts, relativeTime, withPage } from "../browser.ts";
-import { couponDiscount, isCouponTitle, storeFromTitle } from "../coupons.ts";
+import { couponOf, storeFromTitle } from "../coupons.ts";
 import type { Source, SourceOffer } from "../types.ts";
 
 export const PROMOCAJITA_HOME = "https://www.promocajita.com/";
@@ -42,6 +42,12 @@ function hasLine(text: string, pattern: RegExp): boolean {
 const EXPIRED_LINE = /^oferta expirada$/i;
 const EXPIRED_PAGE = /la oferta expir[oó]/i;
 const FREE_LINE = /^gratis$/i;
+/**
+ * A coupon post shows its discount where a product shows its price ("15 % OFF", "$10.00 USD OFF"),
+ * and its button says "VER CUPÓN" where a product's says "VER OFERTA".
+ */
+const OFF_PRICE = /^\S.*\d.*\boff$/i;
+const COUPON_BUTTON = /^ver cup[oó]n$/i;
 
 function createdAt(objectId: string): Date | null {
   const date = new Date(parseInt(objectId.slice(0, 8), 16) * 1000);
@@ -61,13 +67,24 @@ export function parsePromocajita(cards: PromocajitaCard[], now: Date): SourceOff
     if (!id || title.length < 5) continue;
     const link = card.link && /^https?:\/\//i.test(card.link) ? card.link : null;
     const coupon = dealCoupon(card.coupons);
-    const discount = coupon && isCouponTitle(title) ? couponDiscount(title, card.text) : null;
-    // Only a coupon may come without a link: its code is used at the store's checkout.
-    if (!link && !discount) continue;
-
     // A free deal shows "GRATIS" in place of the price, and its old price after it.
     const amounts = copAmounts(card.text);
     const [price, other] = hasLine(card.text, FREE_LINE) ? [0, ...amounts] : amounts;
+    const discount = couponOf({
+      title,
+      code: coupon,
+      price: price ?? null,
+      text: card.text,
+      marked: hasLine(card.text, COUPON_BUTTON),
+      // The card repeats the title as a line; a title ending in "OFF" is not the price.
+      offPrice:
+        card.text
+          .split("\n")
+          .map((line) => line.trim())
+          .find((line) => line !== title && OFF_PRICE.test(line)) ?? null,
+    });
+    // Only a coupon may come without a link: its code is used at the store's checkout.
+    if (!link && !discount) continue;
     offers.push({
       source: "promocajita",
       sourceId: id,
@@ -90,7 +107,7 @@ export function parsePromocajita(cards: PromocajitaCard[], now: Date): SourceOff
       // No end date is shown, only that the offer already ended: then it ends now (skipped).
       endAt: hasLine(card.text, EXPIRED_LINE) ? now : null,
       imageUrl: card.image,
-      ...(discount && { couponPost: { ...discount, description: null } }),
+      ...(discount && { couponPost: discount }),
     });
   }
   return offers;

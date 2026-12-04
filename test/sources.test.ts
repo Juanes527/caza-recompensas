@@ -131,12 +131,69 @@ describe("Promocajita coupon posts (D-132)", () => {
     ...extra,
   });
 
-  it("tells a coupon post by its title, never a product sold with a coupon", () => {
+  it("knows a title about a coupon", () => {
     expect(isCouponTitle("Cupon de descuento en ENEBA 13% en compras digitales")).toBe(true);
-    expect(isCouponTitle("Disponible cupón para Amazon BANCOLBLACK")).toBe(true);
     expect(isCouponTitle("Código de descuento Rappi")).toBe(true);
-    expect(isCouponTitle("Audífonos Sony WH-1000XM5 con cupón")).toBe(false);
+    expect(isCouponTitle("Mercado Libre - 10% OFF CON EL CUPON MADRUGÓN")).toBe(true);
     expect(isCouponTitle("Kit Mini Medicube Glow Favorites")).toBe(false);
+  });
+
+  it("takes the cards Promocajita marks VER CUPÓN, and price-less coupon titles", () => {
+    const card = (extra: Partial<PromocajitaCard>) =>
+      parsePromocajita([coupon(extra)], NOW)[0];
+    // G2A: the title never says "cupón", but the card shows "15 % OFF" and "VER CUPÓN".
+    expect(
+      card({
+        href: "/deal/15percent-de-descuento-en-juegos-seleccionados-g2a-6b11f656b7c64296eaf616c8",
+        title: "15% DE DESCUENTO EN JUEGOS SELECCIONADOS - G2A",
+        text: "Hace 16 horas\nJUEGOS XBOX\n15% DE DESCUENTO EN JUEGOS SELECCIONADOS - G2A\n15 % OFF\nTienda G2A\nSankara7\n3\nG2AXMAS\nVER CUPÓN\n10",
+        coupons: ["G2AXMAS"],
+      }),
+    ).toMatchObject({
+      shop: "G2A",
+      coupon: "G2AXMAS",
+      couponPost: { discountType: "PERCENT", discount: 15 },
+    });
+    // Only the price says OFF (no "cupón" in the title, no VER CUPÓN): the OFF price is the
+    // discount, never the title's number.
+    expect(
+      card({
+        title: "Descuento de bienvenida en Rappi 2026",
+        text: "Hace 1 hora\nTIENDAS\nDescuento de bienvenida en Rappi 2026\n$20.000 COP OFF\nTienda Rappi\nRAPPI20\nVER OFERTA",
+        link: "https://www.rappi.com.co/",
+        coupons: ["RAPPI20"],
+      }),
+    ).toMatchObject({
+      price: null,
+      couponPost: { discountType: "AMOUNT", discount: 20000, currency: "COP" },
+    });
+    // A title that ends in OFF is not an OFF price.
+    expect(
+      card({
+        title: "Audífonos Sony con 30% OFF",
+        text: "Hace 1 hora\nAUDIO\nAudífonos Sony con 30% OFF\n$199.900 COP\nTienda Amazon\nSONY30\nVER OFERTA",
+        link: "https://www.amazon.com/dp/B0X",
+        coupons: ["SONY30"],
+      })?.couponPost,
+    ).toBeUndefined();
+    // MADRUGÓN: "con el cupón", but no price: a store coupon, with its link.
+    expect(
+      card({
+        title: "Mercado Libre - 10% OFF CON EL CUPON MADRUGÓN",
+        text: "Hace 1 hora\nTIENDAS\nMercado Libre - 10% OFF CON EL CUPON MADRUGÓN\nTienda Mercado Libre\nMADRUGON\nVER OFERTA",
+        link: "https://www.mercadolibre.com.co/cupones",
+        coupons: ["MADRUGON"],
+      })?.couponPost,
+    ).toMatchObject({ discountType: "PERCENT", discount: 10 });
+    // A product with a price and its coupon stays a product.
+    const product = card({
+      title: "Xiaomi Robot Vacuum S40C + cupon del 15%",
+      text: "Hace 1 hora\nHOGAR\nXiaomi Robot Vacuum S40C\n$699.900 COP\n$899.900 COP\nTienda Xiaomi\nREGALOXIAOMI\nVER OFERTA",
+      link: "https://www.mi.com/co/p",
+      coupons: ["REGALOXIAOMI"],
+    });
+    expect(product?.price).toBe(699900);
+    expect(product?.couponPost).toBeUndefined();
   });
 
   it("reads the discount from the title first, else from the card", () => {

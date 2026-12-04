@@ -2,22 +2,17 @@ import { copAmounts } from "./browser.ts";
 import type { CouponPost } from "./types.ts";
 
 /**
- * Coupon posts in every source (D-132 on the site): a post whose title says it is a coupon and
- * that carries a code is sent as a store coupon, with its discount, instead of as a product.
+ * Coupon posts in every source (D-132 on the site): a post with a code that is not a product is
+ * sent as a store coupon, with its discount (see couponOf).
  */
 
 type CouponDiscount = Omit<CouponPost, "description">;
 
-/**
- * A post that is itself a store coupon (title + code, D-132 on the site): the title says so
- * ("Cupón de descuento en ENEBA 13%", "Disponible cupón para Amazon BANCOLBLACK") and the post
- * carries a code. A product sold "con cupón" is still a product.
- */
+/** A title about a discount code: "Cupón de descuento en ENEBA 13%", "… CON EL CUPON MADRUGÓN". */
 const COUPON_TITLE = /\bcup[oó]n(es)?\b|c[oó]digo\s+de\s+descuento/i;
-const PRODUCT_WITH_COUPON = /\bcon\s+(el\s+|un\s+)?cup[oó]n/i;
 
 export function isCouponTitle(title: string): boolean {
-  return COUPON_TITLE.test(title) && !PRODUCT_WITH_COUPON.test(title);
+  return COUPON_TITLE.test(title);
 }
 
 /** "$ 11,36 USD", "$10.00 USD OFF", "10USD" → 11.36, 10, 10. */
@@ -54,17 +49,30 @@ export function storeFromTitle(title: string): string | null {
 }
 
 /**
- * The coupon of a post that has a link and maybe a price (Ofertu, DescuentosTech): a coupon title,
- * a code, no product price (a product "+ cupón" has one) and a discount that can be read.
+ * The coupon of a post, or null when it is a product. A coupon has a code and a discount that can
+ * be read, and either the source marks it as one (on Promocajita its price reads "15 % OFF" and its
+ * button "VER CUPÓN") or it has no product price and its title is about a coupon ("… CON EL CUPON
+ * MADRUGÓN"). A product "+ cupón del 15%" has a price: it stays a product.
  */
 export function couponOf(post: {
   title: string;
   code: string | null;
   price: number | null;
   text: string;
+  /** The source itself shows the post as a coupon. */
+  marked?: boolean;
+  /**
+   * The discount shown where a product shows its price ("15 % OFF", "$10.00 USD OFF"): it marks
+   * the post as a coupon and is its discount.
+   */
+  offPrice?: string | null;
   description?: string | null;
 }): CouponPost | null {
-  if (!post.code || post.price !== null || !isCouponTitle(post.title)) return null;
-  const discount = couponDiscount(post.title, post.text);
+  if (!post.code) return null;
+  const marked = post.marked || Boolean(post.offPrice);
+  if (!marked && (post.price !== null || !isCouponTitle(post.title))) return null;
+  const discount =
+    (post.offPrice ? couponDiscount(post.offPrice, "") : null) ??
+    couponDiscount(post.title, post.text);
   return discount && { ...discount, description: post.description ?? null };
 }
