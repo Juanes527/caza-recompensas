@@ -3,7 +3,7 @@
  * the communities, only the recent posts, and spaces them out in a queue so the feed never gets a
  * burst.
  */
-export const DEFAULT_MAX_AGE_MINUTES = 120;
+export const DEFAULT_MAX_AGE_MINUTES = 240;
 /** Wait after each published offer. */
 export const DEFAULT_GAP_SECONDS = 120;
 /** Wait after an offer that was not published (duplicate, rejected). */

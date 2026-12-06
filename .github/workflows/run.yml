@@ -118,13 +118,9 @@ jobs:
             echo "Waiting ${wait}s to start the next run ${CYCLE_MINUTES} minutes after this one began."
             sleep "$wait"
           fi
-          # Another run already waiting (the safety-net schedule, or a manual one) is the next run.
-          waiting=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow run.yml --limit 20 \
-            --json databaseId,status \
-            --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID and (.status == \"queued\" or .status == \"waiting\" or .status == \"pending\"))] | length")
-          if [ "$waiting" -gt 0 ]; then
-            echo "A run is already waiting: not queueing another."
-          else
-            gh workflow run run.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
-            echo "Queued the next run."
-          fi
+          # Always queued, even when another run already waits: a scheduled run can sit in GitHub's
+          # queue for hours (2026-12-06: queued 13:07, started 16:49 UTC, nothing ran meanwhile).
+          # The concurrency group keeps one pending run and cancels the older pending one, so this
+          # replaces a stuck run instead of adding a second one.
+          gh workflow run run.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+          echo "Queued the next run."

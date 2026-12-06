@@ -33,10 +33,10 @@ GitHub Actions (se encadena: una corrida cada hora)
 
 El bot sigue a las comunidades, no copia sus páginas. **No hay tope de publicaciones**, pero sí una cola:
 
-1. Solo posts **recientes**: publicados hace menos de 120 minutos (`BOT_MAX_AGE_MINUTES`). Así la primera corrida no sube la portada entera.
+1. Solo posts **recientes**: publicados hace menos de 4 horas (`BOT_MAX_AGE_MINUTES`, 240 minutos), para cubrir una corrida que falle o se retrase. Así la primera corrida no sube la portada entera.
 2. Se quitan los ya vistos y los que ya vencieron.
 3. Las ofertas de **todas las fuentes** entran en una sola cola, ordenadas de la más antigua a la más nueva, y se publican **una cada 2 minutos** (`BOT_GAP_SECONDS`). Tras un duplicado o un rechazo solo se espera 3 s, porque no se publicó nada.
-4. Una corrida deja de empezar ofertas a los 50 minutos para terminar antes de la siguiente; lo que quede espera a la corrida siguiente mientras siga dentro de la ventana de 120 minutos.
+4. Una corrida deja de empezar ofertas a los 50 minutos para terminar antes de la siguiente; lo que quede espera a la corrida siguiente mientras siga dentro de la ventana de 4 horas.
 
 Al ritmo de 2 min salen como máximo unas 25 ofertas por corrida. `npm run dry-run` muestra exactamente qué se enviaría.
 
@@ -57,7 +57,7 @@ Agregar una fuente es crear un archivo en `src/sources` que cumpla `Source` (ver
 | `BOT_INGEST_SECRET`   | Secreto de Actions / env  | Secreto compartido que abre el endpoint de ingesta (≥ 24 car.)   |
 | `BOT_ENABLED`         | Variable de Actions       | `true` enciende el workflow; sin ella no corre                   |
 | `STATE_FILE`          | env (opcional)            | Dónde se guardan los posts ya vistos (`seen-posts.json`)         |
-| `BOT_MAX_AGE_MINUTES` | Variable de Actions       | Antigüedad máxima de un post (120)                               |
+| `BOT_MAX_AGE_MINUTES` | Variable de Actions       | Antigüedad máxima de un post en minutos (240)                    |
 | `BOT_GAP_SECONDS`     | Variable de Actions       | Espera tras cada oferta publicada (120)                          |
 | `BOT_CYCLE_MINUTES`   | Variable de Actions       | Minutos entre el inicio de una corrida y el de la siguiente (30) |
 | `ONLY_SOURCE`         | env (opcional)            | Corre una sola fuente, por su nombre en `src/sources`            |
@@ -66,10 +66,10 @@ Puesta en marcha: Settings → Secrets and variables → Actions → definir `BO
 
 ### Cómo se mantiene corriendo
 
-El cron de GitHub no es fiable (en este repositorio disparó una sola vez en varias horas), así que el workflow **se encadena a sí mismo**: su último paso espera hasta que se cumpla una hora desde que empezó y lanza la siguiente corrida con el token del propio trabajo. El cron (`7 * * * *`) queda solo como respaldo: si la cadena se rompe, la próxima ejecución programada que GitHub sí dispare la reinicia. Nunca hay dos corridas a la vez (`concurrency`), y si ya hay una esperando no se encola otra.
+El cron de GitHub no es fiable (en este repositorio disparó una sola vez en varias horas), así que el workflow **se encadena a sí mismo**: su último paso espera hasta que se cumpla una hora desde que empezó y lanza la siguiente corrida con el token del propio trabajo. El cron (`7 * * * *`) queda solo como respaldo: si la cadena se rompe, la próxima ejecución programada que GitHub sí dispare la reinicia. Nunca hay dos corridas a la vez (`concurrency`). Cada corrida encola la siguiente aunque ya haya otra esperando: GitHub deja una sola pendiente y cancela la anterior, así que una corrida atascada en su cola (el 6 de diciembre una programada esperó casi 4 horas) queda reemplazada en vez de detener la cadena.
 
 - **Detenerlo:** poner `BOT_ENABLED` en otra cosa que `true`, o cancelar la corrida en curso (un cancelado no encadena la siguiente). Una corrida que falla sí encadena: una fuente rota no debe parar el bot.
-- **Reiniciarlo:** Actions → run bot → Run workflow. El campo `cycle_minutes` fija cuántos minutos pasan hasta la siguiente (30 por defecto).
+- **Reiniciarlo:** Actions → run bot → Run workflow. El campo `cycle_minutes` fija cuántos minutos pasan hasta la siguiente (60 por defecto).
 
 Cada corrida cuesta unos 2–3 minutos (instala Chromium). El repositorio es público, así que los minutos de Actions no tienen límite; en uno privado (2000 min/mes) habría que bajar la frecuencia. Los posts ya vistos viven en la caché de Actions (se pierden tras 7 días sin corridas; el destino rechaza los duplicados igual).
 
