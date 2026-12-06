@@ -337,14 +337,14 @@ describe("the queue", () => {
 });
 
 describe("policyFromEnv", () => {
-  it("defaults to the last two hours and 2 minutes between offers, and accepts overrides", () => {
-    expect(policyFromEnv({})).toEqual({ maxAgeMs: 120 * 60_000, gapMs: 120_000 });
+  it("defaults to the last four hours and 2 minutes between offers, and accepts overrides", () => {
+    expect(policyFromEnv({})).toEqual({ maxAgeMs: 240 * 60_000, gapMs: 120_000 });
     expect(policyFromEnv({ BOT_MAX_AGE_MINUTES: "30", BOT_GAP_SECONDS: "60" })).toEqual({
       maxAgeMs: 30 * 60_000,
       gapMs: 60_000,
     });
     expect(policyFromEnv({ BOT_MAX_AGE_MINUTES: "-5", BOT_GAP_SECONDS: "x" })).toEqual({
-      maxAgeMs: 120 * 60_000,
+      maxAgeMs: 240 * 60_000,
       gapMs: 120_000,
     });
   });
