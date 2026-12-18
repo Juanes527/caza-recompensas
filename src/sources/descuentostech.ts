@@ -84,9 +84,22 @@ export function toOffer(
   };
 }
 
-async function readCards(page: Page): Promise<DescuentosTechCard[]> {
+async function openHome(page: Page): Promise<void> {
   await page.goto(ORIGIN, { waitUntil: "domcontentloaded" });
   await page.waitForSelector(".dt-card a.dt-card-main");
+}
+
+/**
+ * The home sometimes shows no card in time (seen on GitHub Actions), so it is loaded once more.
+ * If that fails too, the error says what the page was showing, to tell a block from an outage.
+ */
+async function readCards(page: Page): Promise<DescuentosTechCard[]> {
+  try {
+    await openHome(page).catch(() => openHome(page));
+  } catch (error) {
+    const shown = await page.innerText("body").catch(() => "");
+    throw new Error(`${String(error)}\nPage showed: ${shown.replace(/\s+/g, " ").slice(0, 300)}`);
+  }
   return page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>(".dt-card")].flatMap((card) => {
       const href = card.querySelector("a.dt-card-main")?.getAttribute("href");
