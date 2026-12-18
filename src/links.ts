@@ -1,3 +1,6 @@
+import type { SourceOffer } from "./types.ts";
+
+const USER_AGENT = "Mozilla/5.0 (compatible; CazaRecompensas/0.1)";
 const MAX_HOPS = 6;
 const TRACKING =
   /^(utm_|fbclid$|gclid$|tag$|ref$|ref_$|linkcode$|linkid$|camp$|creative$|th$|psc$)/i;
@@ -8,18 +11,23 @@ const TRACKING =
  * The destination site cleans the link again and adds its own affiliate code.
  */
 export async function resolveStoreUrl(link: string): Promise<string> {
+  return clean(await follow(link));
+}
+
+/** Where a link ends after its redirects, with every parameter it got on the way. */
+async function follow(link: string): Promise<URL> {
   let url = new URL(link);
   for (let hop = 0; hop < MAX_HOPS; hop++) {
     if (url.protocol !== "https:" && url.protocol !== "http:")
       throw new Error("unsupported protocol");
     const res = await fetch(url, {
       redirect: "manual",
-      headers: { "user-agent": "Mozilla/5.0 (compatible; CazaRecompensas/0.1)" },
+      headers: { "user-agent": USER_AGENT },
       signal: AbortSignal.timeout(15_000),
     });
     await res.body?.cancel();
     const next = res.headers.get("location");
-    if (res.status < 300 || res.status >= 400 || !next) return clean(url);
+    if (res.status < 300 || res.status >= 400 || !next) return url;
     url = new URL(next, url);
   }
   throw new Error("too many redirects");
@@ -31,6 +39,70 @@ const ERROR_PAGE =
 
 export function looksLikeErrorPage(link: string): boolean {
   return ERROR_PAGE.test(link);
+}
+
+/**
+ * Some communities link to their own Mercado Libre profile (/social/<name>), with the product they
+ * mean shown first as the "featured" card; the `ref` parameter is what picks it, so the page is
+ * read before any parameter is dropped. Returns that product's address and its picture from
+ * Mercado Libre, or null when the page features none.
+ */
+export function featuredProduct(html: string): { link: string; imageUrl: string | null } | null {
+  const start = html.indexOf('class="rl-card-featured"');
+  if (start < 0) return null;
+  const href =
+    /href="(https:\/\/[a-z.]*mercadolibre\.com\.co\/[^"]*?(?:\/p\/MCO|\/up\/MCOU|\/MCO-)\d+[^"]*)"/.exec(
+      html.slice(start),
+    )?.[1];
+  if (!href) return null;
+  const product = new URL(href.replaceAll("&amp;", "&"));
+  // A /up/ address names its listing in pdp_filters; everything else is tracking.
+  const listing = product.searchParams.get("pdp_filters");
+  product.search = listing ? `?${new URLSearchParams({ pdp_filters: listing })}` : "";
+  product.hash = "";
+  // og:image is a 250 px version of the card's picture; the same file exists at about 1000 px.
+  const picture = /property="og:image"\s+content="(https:\/\/http2\.mlstatic\.com\/[^"]+)"/.exec(
+    html,
+  )?.[1];
+  return {
+    link: product.toString(),
+    imageUrl:
+      picture?.replace(/\/D_NQ_NP_(?!2X_)(.+)-[A-Z]\.(webp|jpg)$/, "/D_NQ_NP_2X_$1-F.$2") ?? null,
+  };
+}
+
+const ML_PROFILE = /(^|\.)mercadolibre\.com\.co\/social\//i;
+const ML_SHORT_HOST = /^meli\.la$/i;
+
+/**
+ * The offer as the destination should get it: its link resolved to the store and, when it pointed
+ * to a Mercado Libre profile, the featured product and Mercado Libre's picture of it in place of
+ * the community's. Null when a product's link cannot be turned into the product: sending a profile
+ * would publish a link to another community. A coupon needs no link, so it just loses it.
+ */
+export async function toStoreOffer(offer: SourceOffer): Promise<SourceOffer | null> {
+  if (!offer.link) return offer;
+  const without = () => (offer.couponPost ? { ...offer, link: null } : null);
+  try {
+    const url = await follow(unwrapAwin(offer.link));
+    const isShort = ML_SHORT_HOST.test(new URL(offer.link).hostname);
+    if (!ML_PROFILE.test(url.hostname + url.pathname)) {
+      // Mercado Libre's short link that lands on a robot check would lead to the profile again.
+      if (isShort && looksLikeErrorPage(url.toString())) return without();
+      return { ...offer, link: await resolveOrKeep(offer.link) };
+    }
+    if (offer.couponPost) return without();
+    const page = await fetch(url, {
+      headers: { "user-agent": USER_AGENT },
+      signal: AbortSignal.timeout(15_000),
+    });
+    const product = page.ok ? featuredProduct(await page.text()) : null;
+    if (!product) return null;
+    return { ...offer, link: product.link, imageUrl: product.imageUrl ?? offer.imageUrl };
+  } catch {
+    if (ML_SHORT_HOST.test(new URL(offer.link).hostname)) return without();
+    return { ...offer, link: await resolveOrKeep(offer.link) };
+  }
 }
 
 /**

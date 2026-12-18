@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { looksLikeErrorPage, resolveOrKeep, unwrapAwin } from "../src/links.ts";
+import {
+  featuredProduct,
+  looksLikeErrorPage,
+  resolveOrKeep,
+  toStoreOffer,
+  unwrapAwin,
+} from "../src/links.ts";
 import { runOnce } from "../src/run.ts";
 import { SeenPosts } from "../src/state.ts";
 import type { SourceOffer } from "../src/types.ts";
@@ -128,5 +134,51 @@ describe("the run log", () => {
       log: (line) => lines.push(line),
     });
     expect(lines[0]).toContain("-> rejected (no_images)");
+  });
+});
+
+describe("Mercado Libre profile links", () => {
+  const SOCIAL = "https://www.mercadolibre.com.co/social/alguien?matt_word=x&ref=abc";
+  const PAGE = `<meta property="og:image" content="https://http2.mlstatic.com/D_NQ_NP_891013-MCO1_052026-P.webp">
+    <a href="https://www.mercadolibre.com.co/otro/p/MCO999999">banner</a>
+    <section class="rl-card-featured">
+    <a href="https://www.mercadolibre.com.co/taladro/up/MCOU2401582303?pdp_filters=item_id%3AMCO1267505191&amp;matt_d2id=1#x">
+    </section>`;
+  const offer = {
+    link: "https://meli.la/abc",
+    imageUrl: "https://ofertu.example/foto.jpg",
+  } as SourceOffer;
+
+  function stubProfile(page: Response) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL, init?: RequestInit) => {
+        if (String(input) === "https://meli.la/abc")
+          return new Response("", { status: 301, headers: { location: SOCIAL } });
+        // The page is read with `ref`, which picks the featured product.
+        expect(String(input)).toBe(SOCIAL);
+        return init?.redirect === "manual" ? new Response("") : page.clone();
+      }),
+    );
+  }
+
+  it("sends the featured product and Mercado Libre's picture", async () => {
+    stubProfile(new Response(PAGE));
+    expect(await toStoreOffer(offer)).toMatchObject({
+      link: "https://www.mercadolibre.com.co/taladro/up/MCOU2401582303?pdp_filters=item_id%3AMCO1267505191",
+      imageUrl: "https://http2.mlstatic.com/D_NQ_NP_2X_891013-MCO1_052026-F.webp",
+    });
+  });
+
+  it("never sends the profile when it shows no featured product", async () => {
+    stubProfile(new Response("<html></html>"));
+    expect(await toStoreOffer(offer)).toBeNull();
+    expect(featuredProduct("<a href='x'>")).toBeNull();
+  });
+
+  it("drops the link of a coupon instead", async () => {
+    stubProfile(new Response(PAGE));
+    const coupon = { ...offer, couponPost: {} } as SourceOffer;
+    expect(await toStoreOffer(coupon)).toMatchObject({ link: null, imageUrl: offer.imageUrl });
   });
 });

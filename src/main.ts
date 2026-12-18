@@ -1,5 +1,5 @@
 import { ingestConfigFromEnv, ingestOffer, wakeDestination } from "./destination.ts";
-import { resolveOrKeep } from "./links.ts";
+import { toStoreOffer } from "./links.ts";
 import { policyFromEnv, POLITE_MS, RUN_BUDGET_MS } from "./policy.ts";
 import { runOnce } from "./run.ts";
 import { SOURCES } from "./sources/index.ts";
@@ -37,8 +37,11 @@ if (offers.length > 0 && !(await wakeDestination(config))) {
 
 const summary = await runOnce({
   offers,
-  ingest: async (offer) =>
-    ingestOffer(config, { ...offer, link: offer.link && (await resolveOrKeep(offer.link)) }),
+  ingest: async (offer) => {
+    const ready = await toStoreOffer(offer);
+    // Not remembered: tried again while the post is recent.
+    return ready ? ingestOffer(config, ready) : { kind: "rejected", reason: "no_product_link" };
+  },
   seen,
   maxAgeMs: policy.maxAgeMs,
   gapMs: policy.gapMs,
