@@ -11,7 +11,7 @@ const TRACKING =
  * The destination site cleans the link again and adds its own affiliate code.
  */
 export async function resolveStoreUrl(link: string): Promise<string> {
-  return clean(await follow(link));
+  return clean(await follow(unwrapLoginWall(link)));
 }
 
 /** Where a link ends after its redirects, with every parameter it got on the way. */
@@ -29,6 +29,9 @@ async function follow(link: string): Promise<URL> {
     const next = res.headers.get("location");
     if (res.status < 300 || res.status >= 400 || !next) return url;
     url = new URL(next, url);
+    // Asking for the product again would only be sent back to the wall.
+    const behind = unwrapLoginWall(url.toString());
+    if (behind !== url.toString()) return new URL(behind);
   }
   throw new Error("too many redirects");
 }
@@ -84,7 +87,7 @@ export async function toStoreOffer(offer: SourceOffer): Promise<SourceOffer | nu
   if (!offer.link) return offer;
   const without = () => (offer.couponPost ? { ...offer, link: null } : null);
   try {
-    const url = await follow(unwrapAwin(offer.link));
+    const url = await follow(unwrapLoginWall(unwrapAwin(offer.link)));
     const isShort = ML_SHORT_HOST.test(new URL(offer.link).hostname);
     if (!ML_PROFILE.test(url.hostname + url.pathname)) {
       // Mercado Libre's short link that lands on a robot check would lead to the profile again.
@@ -112,7 +115,7 @@ export async function toStoreOffer(offer: SourceOffer): Promise<SourceOffer | nu
  * fails, the original link is kept: sending a link to an error page would publish a broken offer.
  */
 export async function resolveOrKeep(raw: string): Promise<string> {
-  const link = unwrapAwin(raw);
+  const link = unwrapLoginWall(unwrapAwin(raw));
   try {
     const resolved = await resolveStoreUrl(link);
     return looksLikeErrorPage(resolved) ? link : resolved;
@@ -132,6 +135,25 @@ export function unwrapAwin(link: string): string {
     if (!/(^|\.)awin1\.com$/i.test(url.hostname) || url.pathname !== "/cread.php") return link;
     const product = url.searchParams.get("ued");
     return product && /^https?:\/\//i.test(product) ? product : link;
+  } catch {
+    return link;
+  }
+}
+
+/**
+ * Mercado Libre sometimes hands out its "verify your account" page instead of the product, with the
+ * product's address in `go`. That address is what a visitor gets the link to; only one on Mercado
+ * Libre is taken.
+ */
+export function unwrapLoginWall(link: string): string {
+  try {
+    const url = new URL(link);
+    const onMercadoLibre = (host: string) => /(^|\.)mercadolibre\.com\.co$/i.test(host);
+    if (!onMercadoLibre(url.hostname) || !url.pathname.startsWith("/gz/account-verification")) {
+      return link;
+    }
+    const go = new URL(url.searchParams.get("go") ?? "");
+    return go.protocol === "https:" && onMercadoLibre(go.hostname) ? go.toString() : link;
   } catch {
     return link;
   }

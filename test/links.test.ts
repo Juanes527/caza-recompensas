@@ -5,8 +5,7 @@ import {
   looksLikeErrorPage,
   resolveOrKeep,
   toStoreOffer,
-  unwrapAwin,
-} from "../src/links.ts";
+  unwrapAwin, unwrapLoginWall } from "../src/links.ts";
 import { runOnce } from "../src/run.ts";
 import { SeenPosts } from "../src/state.ts";
 import type { SourceOffer } from "../src/types.ts";
@@ -26,6 +25,22 @@ function stubRedirects(chain: Record<string, string | null>) {
     }),
   );
 }
+
+describe("Mercado Libre's account verification page", () => {
+  const product = "https://www.mercadolibre.com.co/escritorio/p/MCO123456";
+  const wall = (go: string) =>
+    `https://www.mercadolibre.com.co/gz/account-verification?go=${encodeURIComponent(go)}&tid=x`;
+
+  it("gives the product it stands in front of", () => {
+    expect(unwrapLoginWall(wall(product))).toBe(product);
+  });
+
+  it("is left alone when it names no Mercado Libre address", () => {
+    const elsewhere = wall("https://example.com/x");
+    expect(unwrapLoginWall(elsewhere)).toBe(elsewhere);
+    expect(unwrapLoginWall(product)).toBe(product);
+  });
+});
 
 describe("looksLikeErrorPage", () => {
   it("flags the pages stores send robots to", () => {
