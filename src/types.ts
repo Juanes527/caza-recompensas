@@ -39,6 +39,12 @@ export type CouponPost = {
   description: string | null;
 };
 
+/**
+ * A source answered with its anti-bot verification page. The bot does not try to get past it: the
+ * source is skipped this run with a warning, and the run does not fail for it.
+ */
+export class BotCheckError extends Error {}
+
 /** A community the bot reads. */
 export type Source = {
   name: string;

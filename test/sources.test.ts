@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { copAmounts, relativeTime } from "../src/browser.ts";
 import { unwrapAmazonOnelink } from "../src/links.ts";
-import { descuentosTechId, toOffer } from "../src/sources/descuentostech.ts";
+import { descuentosTechId, homeError, toOffer } from "../src/sources/descuentostech.ts";
 import { couponDiscount, isCouponTitle, storeFromTitle, usdAmounts } from "../src/coupons.ts";
 import { dealCoupon, parsePromocajita, type PromocajitaCard } from "../src/sources/promocajita.ts";
+import { BotCheckError } from "../src/types.ts";
 
 const NOW = new Date("2026-10-21T12:00:00Z");
 
@@ -410,5 +411,13 @@ describe("dealCoupon", () => {
   it("gives nothing when the page has no coupon or the button holds no code", () => {
     expect(dealCoupon([])).toBeNull();
     expect(dealCoupon(["Copiar cupón con espacios"])).toBeNull();
+  });
+});
+
+describe("homeError", () => {
+  it("tells a bot verification from any other empty home", () => {
+    const check = homeError("TimeoutError", "Espere mientras se verifica su solicitud…");
+    expect(check).toBeInstanceOf(BotCheckError);
+    expect(homeError("TimeoutError", "503 Service Unavailable")).not.toBeInstanceOf(BotCheckError);
   });
 });

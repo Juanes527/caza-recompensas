@@ -3,7 +3,7 @@ import type { Page } from "playwright";
 import { copAmounts, relativeTime, withPage } from "../browser.ts";
 import { couponOf } from "../coupons.ts";
 import { unwrapAmazonOnelink } from "../links.ts";
-import type { Source, SourceOffer } from "../types.ts";
+import { BotCheckError, type Source, type SourceOffer } from "../types.ts";
 
 const ORIGIN = "https://descuentostech.com";
 /** Offer pages opened per run: the newest unseen ones; the rest wait for the next run. */
@@ -89,6 +89,13 @@ async function openHome(page: Page): Promise<void> {
   await page.waitForSelector(".dt-card a.dt-card-main");
 }
 
+/** The error for a home with no cards, from what the page was showing. */
+export function homeError(cause: unknown, shown: string): Error {
+  const text = shown.replace(/\s+/g, " ").slice(0, 300);
+  const message = `${String(cause)}\nPage showed: ${text}`;
+  return /se verifica su solicitud/i.test(text) ? new BotCheckError(message) : new Error(message);
+}
+
 /**
  * The home sometimes shows no card in time (seen on GitHub Actions), so it is loaded once more.
  * If that fails too, the error says what the page was showing, to tell a block from an outage.
@@ -98,7 +105,7 @@ async function readCards(page: Page): Promise<DescuentosTechCard[]> {
     await openHome(page).catch(() => openHome(page));
   } catch (error) {
     const shown = await page.innerText("body").catch(() => "");
-    throw new Error(`${String(error)}\nPage showed: ${shown.replace(/\s+/g, " ").slice(0, 300)}`);
+    throw homeError(error, shown);
   }
   return page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>(".dt-card")].flatMap((card) => {

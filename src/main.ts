@@ -4,7 +4,7 @@ import { policyFromEnv, POLITE_MS, RUN_BUDGET_MS } from "./policy.ts";
 import { runOnce } from "./run.ts";
 import { SOURCES } from "./sources/index.ts";
 import { SeenPosts } from "./state.ts";
-import type { SourceOffer } from "./types.ts";
+import { BotCheckError, type SourceOffer } from "./types.ts";
 
 const started = Date.now();
 const config = ingestConfigFromEnv();
@@ -25,8 +25,13 @@ for (const source of SOURCES.filter((s) => !only || s.name === only)) {
     console.log(`[${source.name}] read ${read.length}`);
     offers.push(...read);
   } catch (error) {
-    failed = true;
-    console.error(`[${source.name}] FAILED: ${String(error)}`);
+    if (error instanceof BotCheckError) {
+      // "::warning::" lists it on the run's page in GitHub Actions.
+      console.log(`::warning::[${source.name}] skipped: the site asked for a bot verification`);
+    } else {
+      failed = true;
+      console.error(`[${source.name}] FAILED: ${String(error)}`);
+    }
   }
 }
 
