@@ -4,7 +4,12 @@ import { copAmounts, relativeTime } from "../src/browser.ts";
 import { unwrapAmazonOnelink } from "../src/links.ts";
 import { descuentosTechId, homeError, toOffer } from "../src/sources/descuentostech.ts";
 import { couponDiscount, isCouponTitle, storeFromTitle, usdAmounts } from "../src/coupons.ts";
-import { dealCoupon, parsePromocajita, type PromocajitaCard } from "../src/sources/promocajita.ts";
+import {
+  dealCoupon,
+  dealEnd,
+  parsePromocajita,
+  type PromocajitaCard,
+} from "../src/sources/promocajita.ts";
 import { BotCheckError } from "../src/types.ts";
 
 const NOW = new Date("2026-10-21T12:00:00Z");
@@ -140,8 +145,7 @@ describe("Promocajita coupon posts (D-132)", () => {
   });
 
   it("takes the cards Promocajita marks VER CUPÓN, and price-less coupon titles", () => {
-    const card = (extra: Partial<PromocajitaCard>) =>
-      parsePromocajita([coupon(extra)], NOW)[0];
+    const card = (extra: Partial<PromocajitaCard>) => parsePromocajita([coupon(extra)], NOW)[0];
     // G2A: the title never says "cupón", but the card shows "15 % OFF" and "VER CUPÓN".
     expect(
       card({
@@ -308,7 +312,11 @@ describe("DescuentosTech", () => {
       price: null,
       image: null,
     };
-    const card = { ...home, title: "Cupón de descuento en ENEBA 13% en juegos digitales", text: "🕐 Hace 5 min" };
+    const card = {
+      ...home,
+      title: "Cupón de descuento en ENEBA 13% en juegos digitales",
+      text: "🕐 Hace 5 min",
+    };
     expect(toOffer(card, detail, NOW)?.couponPost).toEqual({
       discountType: "PERCENT",
       discount: 13,
@@ -419,5 +427,15 @@ describe("homeError", () => {
     const check = homeError("TimeoutError", "Espere mientras se verifica su solicitud…");
     expect(check).toBeInstanceOf(BotCheckError);
     expect(homeError("TimeoutError", "503 Service Unavailable")).not.toBeInstanceOf(BotCheckError);
+  });
+});
+
+describe("dealEnd", () => {
+  it("reads the day and the Colombian time, or the end of the day without one", () => {
+    const day = "2026-12-21T00:00:00.000Z";
+    expect(dealEnd(day, "11:00")?.toISOString()).toBe("2026-12-21T16:00:00.000Z");
+    expect(dealEnd(day, "23:09:02")?.toISOString()).toBe("2026-12-22T04:09:00.000Z");
+    expect(dealEnd(day, undefined)?.toISOString()).toBe("2026-12-22T04:59:00.000Z");
+    expect(dealEnd(null, "")).toBeNull();
   });
 });

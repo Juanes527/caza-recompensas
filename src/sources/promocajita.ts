@@ -33,6 +33,20 @@ export function dealCoupon(buttonTexts: string[]): string | null {
   return buttonTexts.map((text) => text.trim()).find((text) => COUPON_CODE.test(text)) ?? null;
 }
 
+/**
+ * When an offer ends, from what Promocajita's API keeps: the day (`expiredAt`, at midnight UTC)
+ * and an optional Colombian time (`expiredHour`, "23:59"), the end of the day without one. Null
+ * when the offer has no end date.
+ */
+export function dealEnd(expiredAt: unknown, expiredHour: unknown): Date | null {
+  const day = typeof expiredAt === "string" ? /^\d{4}-\d{2}-\d{2}/.exec(expiredAt)?.[0] : null;
+  if (!day) return null;
+  const time =
+    typeof expiredHour === "string" ? /^([01]\d|2[0-3]):[0-5]\d/.exec(expiredHour)?.[0] : null;
+  const end = new Date(`${day}T${time ?? "23:59"}:00-05:00`);
+  return Number.isNaN(end.getTime()) ? null : end;
+}
+
 /** The card lists its shipping facts as lines: "Envío gratis", "Elegible Envío gratis", "Requiere Casillero". */
 function hasLine(text: string, pattern: RegExp): boolean {
   return text.split("\n").some((line) => pattern.test(line.trim()));
@@ -94,7 +108,8 @@ export function parsePromocajita(cards: PromocajitaCard[], now: Date): SourceOff
         /Tienda\s+([^\n|]+)/.exec(card.text)?.[1]?.trim() ??
         (discount ? storeFromTitle(title) : null),
       price: discount ? null : (price ?? null),
-      normalPrice: !discount && price !== undefined && other !== undefined && other > price ? other : null,
+      normalPrice:
+        !discount && price !== undefined && other !== undefined && other > price ? other : null,
       currency: "COP",
       coupon,
       category: card.category?.replace(/\s+/g, " ").trim() || null,
@@ -104,7 +119,8 @@ export function parsePromocajita(cards: PromocajitaCard[], now: Date): SourceOff
       // Promocajita shows no Prime mark.
       requiresPrime: false,
       publishedAt: createdAt(id) ?? relativeTime(card.text, now),
-      // No end date is shown, only that the offer already ended: then it ends now (skipped).
+      // The card only says that the offer already ended: then it ends now (skipped). The end
+      // date of one still running is read with its page (dealEnd).
       endAt: hasLine(card.text, EXPIRED_LINE) ? now : null,
       imageUrl: card.image,
       ...(discount && { couponPost: discount }),
@@ -169,6 +185,7 @@ const OFFER_IMAGE = /\/images\/offers\//;
 
 type DealPage = {
   image: string | null;
+  endAt: Date | null;
   coupon: string | null;
   expired: boolean;
   /** Coupon posts only: where "APLICAR CUPÓN" sends, the store it names, and the post's text. */
@@ -179,12 +196,27 @@ type DealPage = {
 
 const NOTHING: DealPage = {
   image: null,
+  endAt: null,
   coupon: null,
   expired: false,
   link: null,
   store: null,
   description: null,
 };
+
+/** The end date from the API the offer page itself reads; null when it cannot be read. */
+async function readDealEnd(page: Page, id: string): Promise<Date | null> {
+  try {
+    const response = await page.request.get(`${PROMOCAJITA_HOME}api/v1.5/offers/${id}`, {
+      timeout: 10_000,
+    });
+    const body = await response.json();
+    const offer = body.offer ?? body.data ?? body;
+    return dealEnd(offer.expiredAt, offer.expiredHour);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * What the home card may leave out, read from the offer's own page once it has rendered: the
@@ -237,11 +269,16 @@ async function readDealPage(page: Page, href: string, isCoupon: boolean): Promis
     }, isCoupon);
     return {
       image: image && OFFER_IMAGE.test(image) ? image : null,
+      endAt: await readDealEnd(page, OBJECT_ID.exec(href)?.[1] ?? ""),
       coupon: dealCoupon(couponTexts),
       expired: EXPIRED_PAGE.test(text),
       link: link && /^https?:\/\//i.test(link) ? link : null,
       store: /Disponible en\s*\n+\s*([^\n]+)/.exec(text)?.[1]?.trim() || null,
-      description: description?.replace(/\n\s*\n+/g, "\n\n").trim().slice(0, 5000) || null,
+      description:
+        description
+          ?.replace(/\n\s*\n+/g, "\n\n")
+          .trim()
+          .slice(0, 5000) || null,
     };
   } catch {
     return NOTHING;
@@ -265,7 +302,7 @@ export const promocajita: Source = {
         if (!href) continue;
         const deal = await readDealPage(page, href, offer.couponPost !== undefined);
         const { image, coupon, expired } = deal;
-        if (expired) offer.endAt = new Date();
+        offer.endAt = expired ? new Date() : (deal.endAt ?? offer.endAt);
         // The card's thumbnail (300 px) is the fallback when the page gives no picture.
         if (image) offer.imageUrl = image;
         // The card's coupon reaches every offer, also those past MAX_DEAL_PAGES; the page fills in.
